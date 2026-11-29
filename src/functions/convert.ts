@@ -1,12 +1,12 @@
 import { ArgType, IArg, IForgeFunction, IForgeFunctionParam, INativeFunction } from "@tryforge/forgescript"
 import { IFunctionArg, IFunctionInfo } from "../types"
 import { fromMetadata } from "./metadata"
-import { IArgCall } from "./script"
+import { IArgCall, IParam } from "./script"
 
 /** `ArgType` names by number. */
 export type ArgTypes = Record<number, string>
 
-/** @param type An `ArgType`, or its name, the way custom function parameters take it. */
+/** @param type An `ArgType`, or its name. */
 const typeName = (type: unknown, argTypes: ArgTypes) =>
     (typeof type === "number" ? argTypes[type] : typeof type === "string" ? type : undefined) ?? "String"
 
@@ -16,7 +16,7 @@ const fromArg = (arg: IArg, argTypes: ArgTypes): IFunctionArg => ({
     rest: !!arg.rest,
     condition: !!arg.condition,
     type: typeName(arg.type, argTypes),
-    // FS looks values up by key
+    // forgescript looks values up by key
     enum: arg.enum ? Object.keys(arg.enum).filter((key) => arg.enum![key] !== undefined) : undefined,
 })
 
@@ -42,10 +42,17 @@ export function fromNative(data: INativeFunction<IArg[]>, source: string, argTyp
 }
 
 /**
- * A custom function, built the way `ForgeFunction.asNative` builds it.
+ * A custom function.
  * @param argTypes The `ArgType` of the ForgeScript it's for. Defaults to ForgeLint's.
  */
-export function fromCustom(data: IForgeFunction, source: string, argTypes: ArgTypes = ArgType): IFunctionInfo {
+export function fromCustom(
+    data: Pick<IForgeFunction, "name" | "brackets" | "firstParamCondition"> & {
+        params?: Array<string | IForgeFunctionParam | IParam>
+        code?: string | null
+    },
+    source: string,
+    argTypes: ArgTypes = ArgType
+): IFunctionInfo {
     const params = Array.isArray(data.params) ? data.params : []
     const condition = !!data.firstParamCondition
 
@@ -54,7 +61,7 @@ export function fromCustom(data: IForgeFunction, source: string, argTypes: ArgTy
         aliases: [],
         brackets: data.brackets ?? (params.length ? true : undefined),
         args: params.map((param, i) => {
-            const { name, required, rest, type }: IForgeFunctionParam =
+            const { name, required, rest, type }: IForgeFunctionParam | IParam =
                 typeof param === "string" ? { name: param } : param
 
             return {
@@ -71,5 +78,6 @@ export function fromCustom(data: IForgeFunction, source: string, argTypes: ArgTy
         source,
         // it gets a copy of the caller's variables
         opaque: true,
+        code: typeof data.code === "string" ? data.code : undefined,
     }
 }

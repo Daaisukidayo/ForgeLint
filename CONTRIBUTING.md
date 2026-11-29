@@ -29,21 +29,31 @@ npm i
 | `npm run build` | Builds `dist` without the tests. |
 | `npm run commit` | Regenerates `dist`, `docs` and `metadata`, adds the commit message to the changelog, then commits and pushes. |
 
+CI runs the tests on ForgeScript 1.4.0, 2.0.0, 2.3.0 and latest. A test must not use functions, events or fields that older versions lack. To run them on one version:
+
+```bash
+npx tsc
+npm i @tryforge/forgescript@2.0.0 --no-save
+node --test "dist/__tests__/*.test.js"
+npm i --no-save   # back to the version in package-lock.json
+```
+
 ## Layout
 
 | Folder | |
 |---|---|
-| `src/structures` | `Parser` (reads code the same way ForgeScript's compiler does), `Linter` (the rules), `Formatter`, `FunctionRegistry`, `Project` (files and config), `Reporter`. |
+| `src/structures` | `Parser` (reads code and doesn't stop at the first problem), `Linter` (the rules), `Formatter`, `FunctionRegistry`, `Project` (files and config), `Reporter`. |
 | `src/functions` | Finding ForgeScript code in JavaScript and TypeScript files (`script`, `embedded`), checking a file's text (`check`), reading `functions.json` (`metadata`) and loading functions and events from packages. |
 | `src/core.ts` | `forge.lint/core`: everything that works without ForgeScript and without reading files. It must not import `Project`, `convert`, `packages` or anything from `node:`. `exports` in `package.json` lets in only `forge.lint` and `forge.lint/core`. |
 | `src/native` | `$lintCode`, `$formatCode`, `$isCodeValid`. |
 | `src/__tests__` | Tests and their helpers. |
 | `example` | A bot with one mistake for each rule. The CLI tests run on it. |
-| `scripts` | `checkpack.js` fails if `npm pack` would include unexpected files or leave out required ones. It runs before publishing. |
 
 ## Adding a rule
 
 1. Add it to `Rule` in `src/types.ts` and to `DefaultSeverities` in `src/structures/Linter.ts`.
 2. Syntax problems belong in `Parser`, everything else in `Linter.check`.
 3. First check what ForgeScript really does with the code: report what the bot will do, not what merely looks odd.
-4. Add tests to `src/__tests__/linter.test.ts` and a row to the rule table in the README.
+4. If ForgeScript versions behave differently, pass the `Linter`'s `version` to the rule and check it with `since(version, "x.y.z")`. Without a version, the newest behavior counts.
+5. Add tests to `src/__tests__/linter.test.ts` and a row to the rule table in the README: one example and what the bot does with it.
+6. Add a mistake for the rule to `example` and update the summary line in `src/__tests__/cli.test.ts`, e.g. `15 errors, 8 warnings, 2 info`.

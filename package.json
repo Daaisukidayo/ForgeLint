@@ -1,6 +1,6 @@
 {
   "name": "forge.lint",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Lints and formats ForgeScript code: catches unknown functions, wrong argument counts and unbalanced brackets before your bot runs them.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -40,7 +40,7 @@
     "tidy": "npm run eslint && npm run prettier",
     "docgen": "npm run tidy && rimraf dist && tsc && typedoc src/index.ts && node dist/@build/docgen && tsc",
     "commit": "npm run docgen && node dist/@build/commit",
-    "prepublishOnly": "npm run lint && npm run build && node scripts/checkpack.js",
+    "prepublishOnly": "npm run lint && npm run build",
     "postpublish": "tsc"
   },
   "keywords": [

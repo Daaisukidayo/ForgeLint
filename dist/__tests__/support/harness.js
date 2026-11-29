@@ -11,7 +11,7 @@ exports.ROOT = (0, node_path_1.join)(__dirname, "..", "..", "..");
 exports.EXAMPLE = (0, node_path_1.join)(exports.ROOT, "example");
 /** ForgeScript's functions plus a custom `$greet[name]`. */
 exports.registry = new __1.FunctionRegistry(new __1.Project({}, exports.ROOT).functions.functions);
-exports.registry.add((0, __1.fromCustom)({ name: "greet", params: ["name"], code: "" }, "test"));
+exports.registry.add((0, __1.fromCustom)({ name: "greet", params: ["name"] }, "test"));
 const lint = (code, rules) => new __1.Linter(exports.registry, rules).lint(code);
 exports.lint = lint;
 /** @returns The broken rules, in code order. */

@@ -20,31 +20,28 @@
 <ol>
 <li><a href="#installation">Installation</a></li>
 <li><a href="#rules">Rules</a></li>
-<li><a href="#formatting">Formatting</a></li>
-<li><a href="#where-it-looks">Where it looks</a></li>
 <li><a href="#turning-rules-off">Turning rules off</a></li>
+<li><a href="#formatting">Formatting</a></li>
 <li><a href="#config">Config</a></li>
 <li><a href="#as-an-extension">As an extension</a></li>
 <li><a href="#in-an-editor">In an editor</a></li>
 <li><a href="#caveats">Caveats</a></li>
 </ol>
 <h3 align="center">Installation</h3><hr>
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-3">-D</span><span class="hl-1"> </span><span class="hl-2">forge.lint</span><br/><span class="hl-4"># or</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-3">-D</span><span class="hl-1"> </span><span class="hl-2">github:Daaisukidayo/ForgeLint#main</span>
+<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-3">-D</span><span class="hl-1"> </span><span class="hl-2">forge.lint</span>
 </code><button type="button">Copy</button></pre>
 
 <p>It needs <strong>ForgeScript</strong> and <strong>Node.js 22</strong> or newer. Run it in your bot's folder:</p>
-<pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span>
+<pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1">          </span><span class="hl-4"># checks the code</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-2">init</span><span class="hl-1">     </span><span class="hl-4"># creates a config file</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--help</span><span class="hl-1">   </span><span class="hl-4"># lists the options</span>
 </code><button type="button">Copy</button></pre>
 
-<p>Example output:</p>
-<pre><code><span class="hl-5">ForgeLint</span><span class="hl-1">  </span><span class="hl-6">1</span><span class="hl-1"> </span><span class="hl-5">code</span><span class="hl-1"> </span><span class="hl-3">in</span><span class="hl-1"> </span><span class="hl-6">1</span><span class="hl-1"> </span><span class="hl-5">file</span><span class="hl-1">, </span><span class="hl-6">1122</span><span class="hl-1"> </span><span class="hl-5">functions</span><span class="hl-1"> </span><span class="hl-5">known</span><br/><br/><span class="hl-5">commands</span><span class="hl-1">/</span><span class="hl-5">daily</span><span class="hl-1">.</span><span class="hl-5">js</span><br/><span class="hl-1">  </span><span class="hl-6">3</span><span class="hl-1">:</span><span class="hl-6">12</span><span class="hl-1">  </span><span class="hl-5">error</span><span class="hl-1">    </span><span class="hl-5">Unknown</span><span class="hl-1"> </span><span class="hl-5">event</span><span class="hl-1"> </span><span class="hl-5">messageCreat</span><span class="hl-1">. </span><span class="hl-5">Did</span><span class="hl-1"> </span><span class="hl-5">you</span><span class="hl-1"> </span><span class="hl-5">mean</span><span class="hl-1"> </span><span class="hl-5">messageCreate</span><span class="hl-1">?  </span><span class="hl-5">unknown</span><span class="hl-1">-</span><span class="hl-5">event</span><br/><span class="hl-1">  </span><span class="hl-6">5</span><span class="hl-1">:</span><span class="hl-6">40</span><span class="hl-1">  </span><span class="hl-5">error</span><span class="hl-1">    </span><span class="hl-5">$let</span><span class="hl-1"> </span><span class="hl-5">takes</span><span class="hl-1"> </span><span class="hl-5">at</span><span class="hl-1"> </span><span class="hl-5">most</span><span class="hl-1"> </span><span class="hl-6">2</span><span class="hl-1"> </span><span class="hl-3">arguments</span><span class="hl-1">, </span><span class="hl-5">got</span><span class="hl-1"> </span><span class="hl-6">3.</span><span class="hl-1"> </span><span class="hl-7">Usage</span><span class="hl-1">: </span><span class="hl-5">$let</span><span class="hl-1">[</span><span class="hl-5">key</span><span class="hl-1">;</span><span class="hl-5">value</span><span class="hl-1">]  </span><span class="hl-5">too</span><span class="hl-1">-</span><span class="hl-5">many</span><span class="hl-1">-</span><span class="hl-3">arguments</span><br/><span class="hl-1">  </span><span class="hl-6">6</span><span class="hl-1">:</span><span class="hl-6">9</span><span class="hl-1">   </span><span class="hl-5">error</span><span class="hl-1">    </span><span class="hl-5">Unknown</span><span class="hl-1"> </span><span class="hl-3">function</span><span class="hl-1"> </span><span class="hl-0">$sendMesage</span><span class="hl-1">. </span><span class="hl-0">Did</span><span class="hl-1"> </span><span class="hl-0">you</span><span class="hl-1"> </span><span class="hl-0">mean</span><span class="hl-1"> </span><span class="hl-0">$sendMessage</span><span class="hl-1">?  </span><span class="hl-0">unknown</span><span class="hl-1">-</span><span class="hl-0">function</span><br/><span class="hl-1">  7:45  </span><span class="hl-0">error</span><span class="hl-1">    </span><span class="hl-0">This</span><span class="hl-1"> ] </span><span class="hl-0">closes</span><span class="hl-1"> </span><span class="hl-0">$description</span><span class="hl-1">, </span><span class="hl-0">not</span><span class="hl-1"> </span><span class="hl-0">the</span><span class="hl-1"> [ </span><span class="hl-0">before</span><span class="hl-1"> </span><span class="hl-0">it</span><span class="hl-1">. </span><span class="hl-0">Escape</span><span class="hl-1"> </span><span class="hl-0">it</span><span class="hl-1">: \\]  </span><span class="hl-0">unescaped</span><span class="hl-1">-</span><span class="hl-0">bracket</span><br/><span class="hl-1">  7:67  </span><span class="hl-0">warning</span><span class="hl-1">  </span><span class="hl-0">This</span><span class="hl-1"> ] </span><span class="hl-0">closes</span><span class="hl-1"> </span><span class="hl-0">nothing</span><span class="hl-1"> </span><span class="hl-0">and</span><span class="hl-1"> </span><span class="hl-0">is</span><span class="hl-1"> </span><span class="hl-0">printed</span><span class="hl-1"> </span><span class="hl-0">as</span><span class="hl-1"> </span><span class="hl-0">text</span><span class="hl-1">. </span><span class="hl-0">If</span><span class="hl-1"> </span><span class="hl-0">that</span><span class="hl-1">&#39;</span><span class="hl-0">s</span><span class="hl-1"> </span><span class="hl-0">intended</span><span class="hl-1">, </span><span class="hl-0">escape</span><span class="hl-1"> </span><span class="hl-0">it</span><span class="hl-1">: \\]  </span><span class="hl-0">stray</span><span class="hl-1">-</span><span class="hl-0">bracket</span><br/><br/><span class="hl-1">✗ 4 </span><span class="hl-0">errors</span><span class="hl-1">, 1 </span><span class="hl-0">warning</span><span class="hl-1"> (0.75 </span><span class="hl-5">s</span><span class="hl-1">)</span>
+<pre><code><span class="hl-5">commands</span><span class="hl-1">/</span><span class="hl-5">daily</span><span class="hl-1">.</span><span class="hl-5">js</span><br/><span class="hl-1">  </span><span class="hl-6">5</span><span class="hl-1">:</span><span class="hl-6">40</span><span class="hl-1">  </span><span class="hl-5">error</span><span class="hl-1">    </span><span class="hl-5">Function</span><span class="hl-1"> </span><span class="hl-5">$let</span><span class="hl-1"> </span><span class="hl-5">takes</span><span class="hl-1"> </span><span class="hl-5">at</span><span class="hl-1"> </span><span class="hl-5">most</span><span class="hl-1"> </span><span class="hl-6">2</span><span class="hl-1"> </span><span class="hl-3">arguments</span><span class="hl-1">, </span><span class="hl-5">got</span><span class="hl-1"> </span><span class="hl-6">3</span><span class="hl-1"> (</span><span class="hl-5">usage</span><span class="hl-1">: </span><span class="hl-7">$let</span><span class="hl-1">[</span><span class="hl-7">key</span><span class="hl-1">;</span><span class="hl-7">value</span><span class="hl-1">])  too-many-arguments</span><br/><span class="hl-1">  6:9   error    Unknown function with name $sendMesage (</span><span class="hl-5">did</span><span class="hl-1"> </span><span class="hl-5">you</span><span class="hl-1"> </span><span class="hl-5">mean</span><span class="hl-1"> </span><span class="hl-5">$sendMessage</span><span class="hl-1">?)  unknown-function</span><br/><br/><span class="hl-1">✗ 2 errors (0.75 </span><span class="hl-5">s</span><span class="hl-1">)</span>
 </code><button>Copy</button></pre>
 
-<p>On an error it exits with code 1, which keeps a broken bot from starting:</p>
+<p>On an error it exits with code 1. This keeps a broken bot from starting (in the package.json file):</p>
 <pre><code class="json"><span class="hl-2">&quot;scripts&quot;</span><span class="hl-1">: { </span><span class="hl-8">&quot;start&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;forgelint &amp;&amp; node index.js&quot;</span><span class="hl-1"> }</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>npx forgelint init</code> creates a config file. You only need one to change the defaults.</p>
 <h3 align="center">Rules</h3><hr>
 <table>
 <thead>
@@ -58,17 +55,22 @@
 <tr>
 <td><strong><code>unknown-function</code></strong></td>
 <td>error</td>
-<td><code>$sendMesage</code>, or <code>$getUserVar</code> without ForgeDB installed. Suggests the closest name.</td>
+<td><code>$sendMesage</code>, or <code>$getUserVar</code> without ForgeDB.</td>
 </tr>
 <tr>
 <td><strong><code>unknown-event</code></strong></td>
 <td>error</td>
-<td><code>type: &quot;messageCreat&quot;</code>: the command never runs. Suggests the closest name. Slash commands' <code>type</code> isn't checked.</td>
+<td><code>type: &quot;messageCreat&quot;</code>: the command never runs.</td>
+</tr>
+<tr>
+<td><strong><code>duplicate-command</code></strong></td>
+<td>warning</td>
+<td>Two <code>messageCreate</code> commands answer to <code>ping</code> by name or alias: a message runs both.</td>
 </tr>
 <tr>
 <td><strong><code>glued-name</code></strong></td>
 <td>warning</td>
-<td><code>$pingms</code> runs <code>$ping</code> and prints <code>ms</code>. Often done on purpose.</td>
+<td><code>$pingms</code> runs <code>$ping</code> and prints <code>ms</code>.</td>
 </tr>
 <tr>
 <td><strong><code>too-many-arguments</code></strong></td>
@@ -88,32 +90,77 @@
 <tr>
 <td><strong><code>unexpected-brackets</code></strong></td>
 <td>warning</td>
-<td><code>$ping[x]</code>: <code>$ping</code> takes no arguments, and <code>[x]</code> is printed as text.</td>
+<td><code>$ping[x]</code>: <code>[x]</code> is printed as text.</td>
 </tr>
 <tr>
 <td><strong><code>unclosed-bracket</code></strong></td>
 <td>error</td>
-<td><code>$footer[text</code> without a closing <code>]</code>. The code won't compile.</td>
+<td><code>$footer[text</code> without a <code>]</code>. The code won't compile.</td>
 </tr>
 <tr>
 <td><strong><code>unescaped-bracket</code></strong></td>
 <td>error</td>
-<td><code>$description[[Docs](url)]</code>: the first <code>]</code> closes <code>$description</code>. Escape it as <code>\\]</code> in a JavaScript string. <code>--fix-brackets</code> escapes it.</td>
+<td><code>$description[[Docs](url)]</code>: the first <code>]</code> closes <code>$description</code>.</td>
 </tr>
 <tr>
 <td><strong><code>stray-bracket</code></strong></td>
 <td>warning</td>
-<td>A top-level <code>]</code> that closes nothing, usually left over after an unescaped <code>]</code>. <code>--fix-brackets</code> escapes it.</td>
+<td>A <code>]</code> that closes nothing.</td>
+</tr>
+<tr>
+<td><strong><code>modifier-order</code></strong></td>
+<td>error</td>
+<td><code>$#!fn</code> instead of <code>$!#fn</code>. The bot prints it as text.</td>
+</tr>
+<tr>
+<td><strong><code>ignored-modifier</code></strong></td>
+<td>warning</td>
+<td><code>$!if[...]</code>: <code>$if</code> ignores <code>$!</code> and <code>$@[...]</code>. <code>$!@[,]fn</code>: <code>$!</code> drops what <code>$@[...]</code> would count.</td>
 </tr>
 <tr>
 <td><strong><code>invalid-argument</code></strong></td>
 <td>error</td>
-<td>Text that can't be the argument's type: <code>$round[abc]</code>, <code>$addField[a;b;maybe]</code>, a wrong enum value, an empty required argument: <code>$sendMessage[;hi]</code>.</td>
+<td><code>$round[abc]</code>, <code>$sendMessage[;hi]</code>, a time, e.g. <code>1 hour</code>.</td>
+</tr>
+<tr>
+<td><strong><code>invalid-condition</code></strong></td>
+<td>error</td>
+<td><code>1=1</code> or <code>a==b&amp;&amp;c==d</code>: never true or never false.</td>
+</tr>
+<tr>
+<td><strong><code>condition-spaces</code></strong></td>
+<td>warning</td>
+<td><code>$if[$get[x] == 1;...]</code>: <code>==</code> compares the spaces too.</td>
+</tr>
+<tr>
+<td><strong><code>misplaced-else</code></strong></td>
+<td>error</td>
+<td><code>$if[...;a]$else[b]</code>: outside <code>$ifx</code>, <code>$else</code> always runs.</td>
+</tr>
+<tr>
+<td><strong><code>unreachable-code</code></strong></td>
+<td>warning</td>
+<td>Code after <code>$stop</code>.</td>
+</tr>
+<tr>
+<td><strong><code>interpolated-code</code></strong></td>
+<td>warning</td>
+<td><code>$get${x}</code>: problems touching a <code>${...}</code> become this one warning on it.</td>
+</tr>
+<tr>
+<td><strong><code>misplaced-statement</code></strong></td>
+<td>error</td>
+<td><code>$break</code> outside a loop, <code>$return</code> outside a function. The bot stops the command with an error.</td>
 </tr>
 <tr>
 <td><strong><code>unused-variable</code></strong></td>
 <td>warning</td>
-<td><code>$let[coins;5]</code> that no <code>$get</code>, <code>$has</code> or <code>$letSum</code> reads. Skipped in code that calls a custom function, <code>$eval</code>, <code>$callFunction</code> or an extension that runs code with the caller's variables: they could read it.</td>
+<td><code>$let[coins;5]</code> that nothing reads.</td>
+</tr>
+<tr>
+<td><strong><code>undefined-variable</code></strong></td>
+<td>warning</td>
+<td><code>$get[coins]</code> without <code>$let[coins;...]</code>.</td>
 </tr>
 <tr>
 <td><strong><code>deprecated</code></strong></td>
@@ -123,46 +170,31 @@
 <tr>
 <td><strong><code>function-case</code></strong></td>
 <td>info</td>
-<td><code>$authorid</code> instead of <code>$authorID</code>. <code>--fix</code> fixes it.</td>
+<td><code>$authorid</code> instead of <code>$authorID</code>.</td>
 </tr>
 </tbody>
 </table>
-<h3 align="center">Formatting</h3><hr>
-<pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--fix</span><span class="hl-1">            </span><span class="hl-4"># formats files in place, then checks them</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--fix-brackets</span><span class="hl-1">   </span><span class="hl-4"># also escapes each ] that closes a function too early or closes nothing</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--check</span><span class="hl-1">          </span><span class="hl-4"># also fails on unformatted files</span>
-</code><button type="button">Copy</button></pre>
-
-<p>The formatter only:</p>
-<ul>
-<li>writes function names in their declared case: <code>$AUTHORID</code> → <code>$authorID</code>,</li>
-<li>indents lines that start with a function, <code>;</code> or <code>]</code> by nesting depth, lining up a function's <code>;</code> and <code>]</code> with the function itself,</li>
-<li>removes trailing whitespace after code and spaces on blank lines between code.</li>
-</ul>
-<p>Lines that start with text stay as written: your messages don't change. In code with broken brackets, only the names get fixed. <code>--fix-brackets</code> has its own flag because it changes what the bot prints.</p>
-<pre><code><span class="hl-5">$LET</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">;</span><span class="hl-5">$randomNumber</span><span class="hl-1">[</span><span class="hl-6">1</span><span class="hl-1">;</span><span class="hl-6">7</span><span class="hl-1">]]         </span><span class="hl-5">$let</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">;</span><span class="hl-5">$randomNumber</span><span class="hl-1">[</span><span class="hl-6">1</span><span class="hl-1">;</span><span class="hl-6">7</span><span class="hl-1">]]</span><br/><span class="hl-5">$if</span><span class="hl-1">[</span><span class="hl-5">$get</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">]==</span><span class="hl-6">6</span><span class="hl-1">;                    </span><span class="hl-5">$if</span><span class="hl-1">[</span><span class="hl-5">$get</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">]==</span><span class="hl-6">6</span><span class="hl-1">;</span><br/><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">Six</span><span class="hl-1">!]                    →         </span><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">Six</span><span class="hl-1">!]</span><br/><span class="hl-1">    </span><span class="hl-5">$COLOR</span><span class="hl-1">[</span><span class="hl-5">Gold</span><span class="hl-1">]                          </span><span class="hl-5">$color</span><span class="hl-1">[</span><span class="hl-5">Gold</span><span class="hl-1">]</span><br/><span class="hl-1">  ;                                   ;</span><br/><span class="hl-1">        </span><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">You</span><span class="hl-1"> </span><span class="hl-5">rolled</span><span class="hl-1">]                </span><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">You</span><span class="hl-1"> </span><span class="hl-5">rolled</span><span class="hl-1">]</span><br/><span class="hl-1">      ]                               ]</span>
-</code><button>Copy</button></pre>
-
-<h3 align="center">Where it looks</h3><hr>
-<p>ForgeLint checks the <code>code:</code> strings in <code>.js</code> and <code>.ts</code> files (and <code>.cjs</code>, <code>.mjs</code>, <code>.cts</code>, <code>.mts</code>) in the config's folder, or in the current folder if there is no config. It skips <code>node_modules</code> and folders whose names start with a dot, as well as <code>dist</code>, <code>build</code>, <code>docs</code> and <code>coverage</code> at the top level. The <code>${...}</code> parts of template strings aren't checked.</p>
-<p>Functions it knows about:</p>
-<ul>
-<li><strong>ForgeScript</strong>, the version your bot has installed,</li>
-<li><strong>extensions</strong>: dependencies in your <code>package.json</code> that depend on ForgeScript. They aren't started, and no database connects,</li>
-<li><strong>your files</strong>: functions created with <code>new ForgeFunction</code>, <code>new NativeFunction</code> or <code>{ name, params, code }</code>,</li>
-<li>the config's <code>functions</code>, <code>natives</code> and <code>known</code>.</li>
-</ul>
-<p>A command's <code>type</code> is checked against the events of ForgeScript and of those extensions.</p>
 <h3 align="center">Turning rules off</h3><hr>
 <p>For every file, in the config:</p>
-<pre><code class="js"><span class="hl-7">rules</span><span class="hl-1">: { </span><span class="hl-2">&quot;function-case&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;off&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;glued-name&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;error&quot;</span><span class="hl-1"> }</span>
+<pre><code class="js"><span class="hl-9">rules</span><span class="hl-1">: { </span><span class="hl-2">&quot;function-case&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;off&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;glued-name&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;error&quot;</span><span class="hl-1"> }</span>
 </code><button type="button">Copy</button></pre>
 
 <p>In code, with <code>$c</code>:</p>
 <pre><code><span class="hl-5">$c</span><span class="hl-1">[</span><span class="hl-5">forgelint</span><span class="hl-1">-</span><span class="hl-5">disable</span><span class="hl-1">-</span><span class="hl-5">next</span><span class="hl-1">-</span><span class="hl-5">line</span><span class="hl-1"> </span><span class="hl-5">unknown</span><span class="hl-1">-</span><span class="hl-3">function</span><span class="hl-1">]</span><br/><span class="hl-0">$runtimeFunction</span><br/><br/><span class="hl-0">$c</span><span class="hl-1">[</span><span class="hl-0">forgelint</span><span class="hl-1">-</span><span class="hl-0">disable</span><span class="hl-1">]</span><br/><span class="hl-1">...</span><span class="hl-0">all</span><span class="hl-1"> </span><span class="hl-0">rules</span><span class="hl-1"> </span><span class="hl-0">off</span><span class="hl-1"> </span><span class="hl-0">until</span><span class="hl-1">...</span><br/><span class="hl-0">$c</span><span class="hl-1">[</span><span class="hl-0">forgelint</span><span class="hl-1">-</span><span class="hl-0">enable</span><span class="hl-1">]</span><br/><br/><span class="hl-0">$pingms</span><span class="hl-1"> </span><span class="hl-0">$c</span><span class="hl-1">[</span><span class="hl-0">forgelint</span><span class="hl-1">-</span><span class="hl-0">disable</span><span class="hl-1">-</span><span class="hl-0">line</span><span class="hl-1"> </span><span class="hl-0">glued</span><span class="hl-1">-</span><span class="hl-0">name</span><span class="hl-1">]</span>
 </code><button>Copy</button></pre>
 
-<p>Without rule names, a directive applies to every rule. Separate several rule names with spaces or commas.</p>
+<p>Without rule names, a directive applies to every rule.</p>
+<h3 align="center">Formatting</h3><hr>
+<pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--fix</span><span class="hl-1">            </span><span class="hl-4"># formats files in place, then checks them</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--fix-brackets</span><span class="hl-1">   </span><span class="hl-4"># also escapes each ] that closes a function too early or closes nothing</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-3">--check</span><span class="hl-1">          </span><span class="hl-4"># also fails on unformatted files</span>
+</code><button type="button">Copy</button></pre>
+
+<p>The formatter fixes the case of function names, indents lines that start with a function, <code>;</code> or <code>]</code>, and removes trailing whitespace. Lines that start with text stay as written.</p>
+<pre><code><span class="hl-5">$LET</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">;</span><span class="hl-5">$randomNumber</span><span class="hl-1">[</span><span class="hl-6">1</span><span class="hl-1">;</span><span class="hl-6">7</span><span class="hl-1">]]         </span><span class="hl-5">$let</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">;</span><span class="hl-5">$randomNumber</span><span class="hl-1">[</span><span class="hl-6">1</span><span class="hl-1">;</span><span class="hl-6">7</span><span class="hl-1">]]</span><br/><span class="hl-5">$if</span><span class="hl-1">[</span><span class="hl-5">$get</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">]==</span><span class="hl-6">6</span><span class="hl-1">;                    </span><span class="hl-5">$if</span><span class="hl-1">[</span><span class="hl-5">$get</span><span class="hl-1">[</span><span class="hl-5">roll</span><span class="hl-1">]==</span><span class="hl-6">6</span><span class="hl-1">;</span><br/><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">Six</span><span class="hl-1">!]                    →         </span><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">Six</span><span class="hl-1">!]</span><br/><span class="hl-1">    </span><span class="hl-5">$COLOR</span><span class="hl-1">[</span><span class="hl-5">Gold</span><span class="hl-1">]                          </span><span class="hl-5">$color</span><span class="hl-1">[</span><span class="hl-5">Gold</span><span class="hl-1">]</span><br/><span class="hl-1">  ;                                   ;</span><br/><span class="hl-1">        </span><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">You</span><span class="hl-1"> </span><span class="hl-5">rolled</span><span class="hl-1">]                </span><span class="hl-5">$title</span><span class="hl-1">[</span><span class="hl-5">You</span><span class="hl-1"> </span><span class="hl-5">rolled</span><span class="hl-1">]</span><br/><span class="hl-1">      ]                               ]</span>
+</code><button>Copy</button></pre>
+
 <h3 align="center">Config</h3><hr>
-<p>ForgeLint looks for <code>forgelint.config.js</code> (or <code>.cjs</code>, <code>.mjs</code>) in the current folder and the ones above it, up to the folder with <code>package.json</code>. Paths in it are relative to its folder. Every option is optional, and a list option also takes a single string. In a bot with <code>&quot;type&quot;: &quot;module&quot;</code>, export it with <code>export default</code>, as <code>npx forgelint init</code> does.</p>
+<p>ForgeLint checks the <code>code:</code> strings in <code>.js</code> and <code>.ts</code> files. It reads the functions of ForgeScript, of the extensions in your <code>package.json</code> and of your files.</p>
+<p>The config is <code>forgelint.config.js</code> (or <code>.cjs</code>, <code>.mjs</code>) in the current folder or a folder above it, up to the folder with <code>package.json</code>. Paths in it are relative to its folder. Every option is optional.</p>
 <table>
 <thead>
 <tr>
@@ -177,7 +209,7 @@
 </tr>
 <tr>
 <td><strong><code>exclude</code></strong></td>
-<td>File or folder names to skip anywhere, or paths from the config's folder, such as <code>[&quot;tests&quot;, &quot;src/legacy&quot;]</code>.</td>
+<td>Names or paths to skip, e.g. <code>[&quot;tests&quot;, &quot;src/legacy&quot;]</code>. Add compiled output outside <code>dist</code> and <code>build</code>, e.g. <code>out</code>: its commands would count twice.</td>
 </tr>
 <tr>
 <td><strong><code>properties</code></strong></td>
@@ -185,19 +217,19 @@
 </tr>
 <tr>
 <td><strong><code>functions</code></strong></td>
-<td>Folders with custom functions, like the <code>functions</code> option of <code>ForgeClient</code>. They must be compiled <code>.js</code>.</td>
+<td>Folders with custom functions. ForgeLint runs their <code>.js</code> files and reads the <code>.ts</code> ones in <code>include</code>.</td>
 </tr>
 <tr>
 <td><strong><code>natives</code></strong></td>
-<td>Folders with your <code>NativeFunction</code>s, as compiled <code>.js</code>, including ones outside <code>include</code>.</td>
+<td>Folders with your <code>NativeFunction</code>s. ForgeLint runs their <code>.js</code> files and reads the <code>.ts</code> ones in <code>include</code>.</td>
 </tr>
 <tr>
 <td><strong><code>extensions</code></strong></td>
-<td>Extensions to load functions and events from, by package name. Defaults to every dependency that depends on ForgeScript.</td>
+<td>Extensions to read functions and events from. Defaults to every dependency that depends on ForgeScript.</td>
 </tr>
 <tr>
 <td><strong><code>known</code></strong></td>
-<td>Functions ForgeLint can't find in your files, such as ones whose names are built in code: <code>[&quot;$swordPrice&quot;]</code>. They are never reported as unknown.</td>
+<td>Functions ForgeLint can't find, e.g. <code>[&quot;$swordPrice&quot;]</code>. They are never reported as unknown.</td>
 </tr>
 <tr>
 <td><strong><code>rules</code></strong></td>
@@ -205,20 +237,17 @@
 </tr>
 <tr>
 <td><strong><code>indent</code></strong></td>
-<td>Spaces per indent level, or <code>&quot;tab&quot;</code>. Defaults to the indent the code already uses.</td>
+<td>Spaces per indent level, or <code>&quot;tab&quot;</code>. Defaults to the indent the code uses.</td>
 </tr>
 <tr>
 <td><strong><code>alignToKey</code></strong></td>
-<td>Indents top-level code lines one level under <code>code:</code> and lines the closing <code>`</code> up with it. With <code>false</code>, they keep the indent of the first code line. Defaults to <code>true</code>.</td>
+<td>Indents code one level under <code>code:</code>. Defaults to <code>true</code>.</td>
 </tr>
 </tbody>
 </table>
-<pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> [paths...] [--fix] [--fix-brackets] [--check] [--json] [--config &lt;file&gt;]</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-2">init</span>
-</code><button type="button">Copy</button></pre>
-
 <h3 align="center">As an extension</h3><hr>
-<p>Checks every command, slash command and custom function right before the bot logs in, with exactly the functions your client loaded.</p>
-<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-9">ForgeClient</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@tryforge/forgescript&quot;</span><span class="hl-1">)</span><br/><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-9">ForgeLint</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.lint&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-9">forgeLint</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeLint</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">rules:</span><span class="hl-1"> { </span><span class="hl-2">&quot;function-case&quot;</span><span class="hl-5">:</span><span class="hl-1"> </span><span class="hl-2">&quot;off&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-9">client</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeClient</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">extensions:</span><span class="hl-1"> [</span><span class="hl-5">forgeLint</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-4">// ...</span><br/><span class="hl-1">})</span>
+<p>Checks every command, slash command and custom function right before the bot logs in.</p>
+<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-10">ForgeClient</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@tryforge/forgescript&quot;</span><span class="hl-1">)</span><br/><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-10">ForgeLint</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.lint&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-10">client</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeClient</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">extensions:</span><span class="hl-1"> [</span><br/><span class="hl-1">      </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeLint</span><span class="hl-1">({ </span><span class="hl-5">rules:</span><span class="hl-1"> { </span><span class="hl-2">&quot;function-case&quot;</span><span class="hl-5">:</span><span class="hl-1"> </span><span class="hl-2">&quot;off&quot;</span><span class="hl-1"> } }),</span><br/><span class="hl-1">      </span><span class="hl-4">// ...</span><br/><span class="hl-1">    ],</span><br/><span class="hl-1">    </span><span class="hl-4">// ...</span><br/><span class="hl-1">})</span>
 </code><button type="button">Copy</button></pre>
 
 <table>
@@ -235,7 +264,7 @@
 </tr>
 <tr>
 <td><strong><code>stopOnError</code></strong></td>
-<td>On errors, <code>client.login()</code> rejects instead of logging in. Warnings don't count. Needs <code>check</code>. Defaults to <code>false</code>.</td>
+<td>On errors, <code>client.login()</code> rejects. Warnings don't count. Defaults to <code>false</code>.</td>
 </tr>
 <tr>
 <td><strong><code>rules</code></strong></td>
@@ -253,7 +282,7 @@
 <tbody>
 <tr>
 <td><strong><code>$lintCode[code;output?]</code></strong></td>
-<td>Returns the problems as JSON, or as lines of text when <code>output</code> is <code>text</code>.</td>
+<td>Returns the problems as JSON, or as text when <code>output</code> is <code>text</code>.</td>
 </tr>
 <tr>
 <td><strong><code>$formatCode[code;indent?]</code></strong></td>
@@ -265,20 +294,16 @@
 </tr>
 </tbody>
 </table>
-<p>These functions get their arguments already run: code typed straight into <code>$lintCode[...]</code> runs instead of being checked. Pass it through a variable or <code>$message</code>, like a <code>!lint</code> command with <code>$lintCode[$message]</code>, or wrap it in <code>$escapeCode</code>: <code>$lintCode[$escapeCode[$let[a;1]]]</code>. There, escape a <code>]</code> that closes an unknown function, like a typo, and a <code>;</code> outside every function.</p>
+<p>ForgeScript runs the code in these arguments before the function gets it. Pass the code through a variable or <code>$message</code>, or wrap it in <code>$escapeCode</code>: <code>$lintCode[$escapeCode[$let[a;1]]]</code>.</p>
 <h3 align="center">In an editor</h3><hr>
-<p><code>forge.lint/core</code> lints and formats without ForgeScript and without reading files, which lets it run in an editor extension or a browser. It knows no functions by itself: give it the ones from the <code>metadata/functions.json</code> of ForgeScript and of each extension.</p>
-<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-9">Formatter</span><span class="hl-1">, </span><span class="hl-9">FunctionRegistry</span><span class="hl-1">, </span><span class="hl-9">Linter</span><span class="hl-1">, </span><span class="hl-9">checkScript</span><span class="hl-1">, </span><span class="hl-9">fromMetadata</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.lint/core&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-9">functions</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">FunctionRegistry</span><span class="hl-1">(</span><span class="hl-5">metadata</span><span class="hl-1">.</span><span class="hl-0">map</span><span class="hl-1">((</span><span class="hl-5">data</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">fromMetadata</span><span class="hl-1">(</span><span class="hl-5">data</span><span class="hl-1">, </span><span class="hl-2">&quot;ForgeScript&quot;</span><span class="hl-1">)))</span><br/><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-9">problems</span><span class="hl-1">, </span><span class="hl-9">edits</span><span class="hl-1"> } = </span><span class="hl-0">checkScript</span><span class="hl-1">(</span><span class="hl-5">text</span><span class="hl-1">, </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">Linter</span><span class="hl-1">(</span><span class="hl-5">functions</span><span class="hl-1">), </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">Formatter</span><span class="hl-1">(</span><span class="hl-5">functions</span><span class="hl-1">))</span>
+<p><code>forge.lint/core</code> works without ForgeScript and without files, e.g. in an editor extension or a browser. Give it the functions from <code>metadata/functions.json</code> of ForgeScript and of each extension. The second argument of <code>fromMetadata</code> is the package, <code>&quot;ForgeScript&quot;</code> for ForgeScript itself:</p>
+<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-10">Formatter</span><span class="hl-1">, </span><span class="hl-10">FunctionRegistry</span><span class="hl-1">, </span><span class="hl-10">Linter</span><span class="hl-1">, </span><span class="hl-10">checkScript</span><span class="hl-1">, </span><span class="hl-10">fromMetadata</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.lint/core&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-4">// metadata/functions.json of a repository</span><br/><span class="hl-3">async</span><span class="hl-1"> </span><span class="hl-3">function</span><span class="hl-1"> </span><span class="hl-0">metadata</span><span class="hl-1">(</span><span class="hl-5">repo</span><span class="hl-1">) {</span><br/><span class="hl-1">    </span><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-10">res</span><span class="hl-1"> = </span><span class="hl-11">await</span><span class="hl-1"> </span><span class="hl-0">fetch</span><span class="hl-1">(</span><span class="hl-2">`https://raw.githubusercontent.com/tryforge/</span><span class="hl-3">${</span><span class="hl-5">repo</span><span class="hl-3">}</span><span class="hl-2">/main/metadata/functions.json`</span><span class="hl-1">)</span><br/><span class="hl-1">    </span><span class="hl-11">if</span><span class="hl-1"> (!</span><span class="hl-5">res</span><span class="hl-1">.</span><span class="hl-5">ok</span><span class="hl-1">) </span><span class="hl-11">throw</span><span class="hl-1"> </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">Error</span><span class="hl-1">(</span><span class="hl-2">`Could not load the functions of </span><span class="hl-3">${</span><span class="hl-5">repo</span><span class="hl-3">}</span><span class="hl-2"> (HTTP </span><span class="hl-3">${</span><span class="hl-5">res</span><span class="hl-12">.</span><span class="hl-5">status</span><span class="hl-3">}</span><span class="hl-2">)`</span><span class="hl-1">)</span><br/><span class="hl-1">    </span><span class="hl-11">return</span><span class="hl-1"> </span><span class="hl-5">res</span><span class="hl-1">.</span><span class="hl-0">json</span><span class="hl-1">()</span><br/><span class="hl-1">}</span><br/><br/><span class="hl-3">async</span><span class="hl-1"> </span><span class="hl-3">function</span><span class="hl-1"> </span><span class="hl-0">main</span><span class="hl-1">() {</span><br/><span class="hl-1">    </span><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-10">functions</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">FunctionRegistry</span><span class="hl-1">([</span><br/><span class="hl-1">        ...(</span><span class="hl-11">await</span><span class="hl-1"> </span><span class="hl-0">metadata</span><span class="hl-1">(</span><span class="hl-2">&quot;ForgeScript&quot;</span><span class="hl-1">)).</span><span class="hl-0">map</span><span class="hl-1">((</span><span class="hl-5">data</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">fromMetadata</span><span class="hl-1">(</span><span class="hl-5">data</span><span class="hl-1">, </span><span class="hl-2">&quot;ForgeScript&quot;</span><span class="hl-1">)),</span><br/><span class="hl-1">        ...(</span><span class="hl-11">await</span><span class="hl-1"> </span><span class="hl-0">metadata</span><span class="hl-1">(</span><span class="hl-2">&quot;ForgeDB&quot;</span><span class="hl-1">)).</span><span class="hl-0">map</span><span class="hl-1">((</span><span class="hl-5">data</span><span class="hl-1">) </span><span class="hl-3">=&gt;</span><span class="hl-1"> </span><span class="hl-0">fromMetadata</span><span class="hl-1">(</span><span class="hl-5">data</span><span class="hl-1">, </span><span class="hl-2">&quot;@tryforge/forge.db&quot;</span><span class="hl-1">)),</span><br/><span class="hl-1">    ])</span><br/><br/><span class="hl-1">    </span><span class="hl-4">// a file&#39;s content</span><br/><span class="hl-1">    </span><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-10">text</span><span class="hl-1"> = </span><span class="hl-2">&quot;module.exports = { name: &#39;ping&#39;, type: &#39;messageCreate&#39;, code: `$sendMesage[Pong]` }&quot;</span><br/><span class="hl-1">    </span><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-10">problems</span><span class="hl-1">, </span><span class="hl-10">edits</span><span class="hl-1"> } = </span><span class="hl-0">checkScript</span><span class="hl-1">(</span><span class="hl-5">text</span><span class="hl-1">, </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">Linter</span><span class="hl-1">(</span><span class="hl-5">functions</span><span class="hl-1">), </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">Formatter</span><span class="hl-1">(</span><span class="hl-5">functions</span><span class="hl-1">))</span><br/><span class="hl-1">}</span><br/><br/><span class="hl-4">// no network, or no such repository</span><br/><span class="hl-0">main</span><span class="hl-1">().</span><span class="hl-0">catch</span><span class="hl-1">(</span><span class="hl-5">console</span><span class="hl-1">.</span><span class="hl-5">error</span><span class="hl-1">)</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>text</code> is a JavaScript or TypeScript file's content, saved or not. <code>problems</code> and <code>edits</code> use offsets in it, and problems also have a line and a column. A fourth argument takes <code>properties</code> and <code>alignToKey</code>, as in the config.</p>
-<p>A bracket problem has a <code>fix</code>: an edit escaping the <code>]</code> the way the file writes it. To check commands' <code>type</code>, give the event names to <code>Linter</code> as its third argument: <code>new Linter(functions, rules, new Set(events))</code>. Set <code>opaque: true</code> on functions that run code with the caller's variables, such as custom functions, for <code>unused-variable</code> to skip the code calling them.</p>
 <h3 align="center">Caveats</h3><hr>
 <ul>
-<li><strong><code>]</code> closes a function.</strong> In text, escape it as <code>\]</code>, which is <code>\\]</code> in a JavaScript string. <code>[</code> needs no escape.</li>
-<li><strong>In <code>$c[...]</code> comments</strong>, only errors that stop the bot from starting are reported, for example <code>$get</code> without brackets.</li>
-<li><strong>Only code written as a string is checked.</strong> A <code>code:</code> built in JavaScript, like <code>code: makeCode()</code>, is skipped. Functions whose names are built in code aren't found either: add them to <code>known</code>.</li>
-<li><strong>Native functions read from your <code>.js</code>/<code>.ts</code> source files:</strong> enum values and arguments built in code (<code>args: makeArgs()</code>) aren't checked. Point <code>natives</code> at the compiled <code>.js</code> to check them.</li>
+<li><strong><code>]</code> closes a function.</strong> In text, escape it as <code>\]</code>, which is <code>\\]</code> in a JavaScript string.</li>
+<li><strong>Only code written as a string is checked.</strong> <code>code: makeCode()</code> is skipped. The CLI also skips the <code>${...}</code> parts of template strings.</li>
 </ul>
 </div></div>
 <div class="col-sidebar">

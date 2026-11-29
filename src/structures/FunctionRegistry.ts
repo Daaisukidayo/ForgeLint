@@ -3,7 +3,7 @@ import { IFunctionInfo } from "../types"
 
 interface IEntry {
     fn: IFunctionInfo
-    /** That name as declared, for example `$authorID`. */
+    /** That name as declared, e.g. `$authorID`. */
     spelling: string
 }
 
@@ -14,7 +14,7 @@ export interface IFunctionMatch extends IEntry {
 
 const keyOf = (name: string) => (name.startsWith("$") ? name : `$${name}`).toLowerCase()
 
-/** The functions code can call. Matched like ForgeScript does it: in any case, the longest name wins. */
+/** The functions code can call. Names match in any case, and the longest one wins. */
 export class FunctionRegistry {
     /** Maps a lowercased name or alias to its entry. */
     private readonly entries = new Map<string, IEntry>()
@@ -43,8 +43,8 @@ export class FunctionRegistry {
     }
 
     /**
-     * The first function of a name stays, like in ForgeScript.
-     * @param override Replace it instead, like custom functions do.
+     * The first function of a name stays.
+     * @param override Replace it instead. Custom functions replace natives.
      * @returns Whether it got added.
      */
     public add(fn: IFunctionInfo, override = false) {

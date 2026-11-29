@@ -1,3 +1,4 @@
+import { ICommandName } from "../types"
 import { cook } from "./embedded"
 
 /** A JavaScript or TypeScript token, only what ForgeLint needs. */
@@ -22,7 +23,14 @@ export interface ILiteral {
     holes: Array<[number, number]>
     /** For a command's `code`: its `type`, if that is a plain string. Its text, quotes excluded. */
     event?: { name: string; start: number; end: number }
+    /** For a `messageCreate` command's `code`: its name, aliases and case, if they're plain values and no `MATCHING` key is there. The `name` string's text, quotes excluded. */
+    name?: ICommandName & { start: number; end: number }
+    /** Whether it's a custom function's `code`. */
+    custom?: boolean
 }
+
+/** Keys that change whether a message needs the prefix. Commands with them aren't checked for duplicates. */
+export const MATCHING = ["unprefixed", "prefixMode"]
 
 /** A custom function's parameter, as written. */
 export interface IParam {
@@ -44,7 +52,7 @@ export interface IArgObject {
 /** `Arg.requiredString("name", ...)`. It gets run with the bot's ForgeScript `Arg` later. */
 export interface IArgCall {
     method: string
-    /** Literals, `undefined` for anything else, like an enum. */
+    /** Literals, `undefined` for anything else, e.g. an enum. */
     values: Array<string | boolean | undefined>
 }
 
@@ -64,9 +72,11 @@ export interface IDefinition {
     unwrap?: boolean | null
     aliases?: string[]
     deprecated?: boolean
+    /** A custom function's code, `null` if it's not a plain string. */
+    code?: string | null
 }
 
-/** A plain value: a string or number, `true` or `false`, or a name like `ArgType.Number`. */
+/** A plain value: a string or number, `true` or `false`, or a name, e.g. `ArgType.Number`. */
 interface IValue {
     text?: string
     flag?: boolean
@@ -89,6 +99,8 @@ interface IFrame {
     ctor?: string
     /** Its `code`, if it's a literal. */
     code?: ILiteral
+    /** It has a `...rest`. */
+    spread?: boolean
 }
 
 /** A `/` after these starts a regex, not a division. */
@@ -347,7 +359,7 @@ function objectAt(source: string, tokens: IToken[], index: number): Read<Map<str
     if (tokens[index]?.value !== "{") return { value: null, next: index }
 
     const { value: pairs, next } = listAt(tokens, index + 1, "}", (i) => {
-        // spreads, shorthands & methods aren't plain
+        // spreads, shorthands and methods aren't plain
         const key = keyOf(source, tokens[i])
         if (key === null || tokens[i + 1]?.value !== ":") return { value: null, next: i }
 
@@ -399,7 +411,7 @@ function argAt(source: string, tokens: IToken[], index: number): Read<IArgObject
     if (tokens[index]?.value === "{") {
         const { value: keys, next } = objectAt(source, tokens, index)
         const name = keys?.get("name")?.text
-        // FS's own default
+        // forgescript's own default
         const type = keys?.has("type") ? typeOf(keys.get("type")) : "Unknown"
         const flags = keys ? (["required", "rest", "condition"] as const).map((key) => flagOf(keys, key)) : [null]
         if (!name || !type || flags.includes(null)) return { value: null, next }
@@ -428,8 +440,11 @@ function argAt(source: string, tokens: IToken[], index: number): Read<IArgObject
     return values ? { value: { method: chain.at(-1)!, values }, next } : { value: null, next: index }
 }
 
-/** @returns The function a just-closed object defines: `new NativeFunction({...})`, `new ForgeFunction({...})` or `{ name, params, code }`. */
-function definitionOf(source: string, tokens: IToken[], frame: IFrame): IDefinition | null {
+/**
+ * @param functions Whether the file is in a custom functions folder.
+ * @returns The function a just-closed object defines: `new NativeFunction({...})`, `new ForgeFunction({...})`, `{ name, params, code }`, or `{ name, code }` in a custom functions folder.
+ */
+function definitionOf(source: string, tokens: IToken[], frame: IFrame, functions: boolean): IDefinition | null {
     const keys = frame.keys!
     const name = textOf(source, tokens[keys.get("name") ?? -1])
     if (name === null) return null
@@ -455,7 +470,9 @@ function definitionOf(source: string, tokens: IToken[], frame: IFrame): IDefinit
         }
     }
 
-    if (frame.ctor !== "ForgeFunction" && !(keys.has("params") && keys.has("code"))) return null
+    // without `params`, `{ name, code }` elsewhere may be any data, e.g. a language list
+    const plain = keys.has("code") && (keys.has("params") || functions)
+    if (frame.ctor !== "ForgeFunction" && !plain) return null
 
     return {
         name,
@@ -463,6 +480,7 @@ function definitionOf(source: string, tokens: IToken[], frame: IFrame): IDefinit
         brackets,
         params: keys.has("params") ? arrayAt(tokens, keys.get("params"), (i) => paramAt(source, tokens, i)) : [],
         firstParamCondition: booleanAt(source, tokens, keys.get("firstParamCondition")) === true,
+        code: textOf(source, tokens[keys.get("code") ?? -1]),
     }
 }
 
@@ -473,11 +491,30 @@ function eventOf(source: string, tokens: IToken[], frame: IFrame): ILiteral["eve
     return name === null ? undefined : { name, start: token.start + 1, end: token.end - 1 }
 }
 
+/** @returns A just-closed command's `name`, as `ILiteral` has it. */
+function nameOf(source: string, tokens: IToken[], frame: IFrame): ILiteral["name"] {
+    const keys = frame.keys!
+    // a `...rest` may hold `unprefixed`, `aliases` or another name
+    if (frame.spread || MATCHING.some((key) => keys.has(key))) return undefined
+
+    const token = tokens[keys.get("name") ?? -1]
+    const name = textOf(source, token)
+    const caseInsensitive = booleanAt(source, tokens, keys.get("nameCaseInsensitive"))
+    const aliases = keys.has("aliases")
+        ? arrayAt(tokens, keys.get("aliases"), (i) => ({ value: textOf(source, tokens[i]), next: i + 1 }))
+        : []
+
+    // a nameless command runs on every message
+    if (!name || caseInsensitive === null || !aliases) return undefined
+    return { name, aliases, caseInsensitive, start: token.start + 1, end: token.end - 1 }
+}
+
 /**
  * Finds ForgeScript in a JavaScript or TypeScript file without running it.
- * @param keys Keys holding ForgeScript, for example `code`.
+ * @param keys Keys holding ForgeScript, e.g. `code`.
+ * @param functions Whether the file is in a custom functions folder: a `{ name, code }` without `params` defines a function there.
  */
-export function scanScript(source: string, keys: Set<string>): IScriptScan {
+export function scanScript(source: string, keys: Set<string>, functions = false): IScriptScan {
     const tokens = new Tokenizer(source).all()
     const literals: ILiteral[] = []
     const definitions: IDefinition[] = []
@@ -501,19 +538,33 @@ export function scanScript(source: string, keys: Set<string>): IScriptScan {
             if (at === -1) return
 
             const [frame] = stack.splice(at)
-            const definition = frame.keys && definitionOf(source, tokens, frame)
+            const definition = frame.keys && definitionOf(source, tokens, frame, functions)
             if (definition) definitions.push(definition)
+            // without `type` or `data` it's no command. It can be a custom function's code outside a functions folder, e.g. its TypeScript source
+            const unnamed =
+                frame.keys &&
+                !frame.spread &&
+                frame.keys.has("name") &&
+                !frame.keys.has("type") &&
+                !frame.keys.has("data")
+            if (frame.code && (definition?.kind === "custom" || unnamed)) frame.code.custom = true
 
             const event = frame.code && eventOf(source, tokens, frame)
-            if (event) frame.code!.event = event
+            if (event) {
+                frame.code!.event = event
+                if (event.name === "messageCreate") frame.code!.name = nameOf(source, tokens, frame)
+            }
             return
         }
 
         const frame = stack.at(-1)
         const before = tokens[i - 1]
         const after = tokens[i + 1]
+        const keyStart = before?.type === "punct" && (before.value === "{" || before.value === ",")
+        // `...rest` may hold any key, a `type` too
+        if (frame?.keys && keyStart && token.type === "punct" && token.value === ".") frame.spread = true
         if (!frame?.keys || after?.type !== "punct" || after.value !== ":") return
-        if (before?.type !== "punct" || (before.value !== "{" && before.value !== ",")) return
+        if (!keyStart) return
 
         const key = keyOf(source, token)
         if (key === null) return

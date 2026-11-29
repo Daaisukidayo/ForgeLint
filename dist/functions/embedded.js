@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.HOLE = void 0;
 exports.indentAt = indentAt;
 exports.cook = cook;
+exports.mapOf = mapOf;
 exports.problemsInFile = problemsInFile;
 exports.editsInFile = editsInFile;
 const types_1 = require("../types");
@@ -65,7 +66,7 @@ function cook(source, literal) {
             i += 2;
         }
         else if (next === "\r") {
-            // line continuation = nothing
+            // a line continuation adds nothing
             i += source[i + 2] === "\n" ? 3 : 2;
         }
         else if (next === "\n" || (next && SEPARATORS.includes(next))) {
@@ -76,7 +77,7 @@ function cook(source, literal) {
             i += 4;
         }
         else if (next === "u" && source[i + 2] === "{") {
-            // a `}` past the literal = broken escape, don't jump there
+            // a `}` past the literal means a broken escape, don't jump there
             const close = source.indexOf("}", i);
             const end = close === -1 || close >= literal.end ? literal.end : close;
             push(charOf(source.slice(i + 3, end)), i);
@@ -104,11 +105,46 @@ function cook(source, literal) {
         indent: indentAt(source, literal.start),
         escapedBracket: literal.raw ? "\\]" : "\\\\]",
         event: literal.event,
+        name: literal.name,
+        custom: literal.custom,
     };
+}
+/**
+ * @param code The code the bot got, with what each `${...}` made.
+ * @returns The file offset of each of its characters, plus the end's, and where each `${...}`'s text is in the code.
+ * That text gets the offset of the `$`. `null` if the code isn't this literal's.
+ */
+function mapOf(embedded, code) {
+    const parts = embedded.code.split(exports.HOLE);
+    const last = parts.length - 1;
+    const map = [];
+    const holes = [];
+    // in the literal and in the code
+    let from = 0;
+    let at = 0;
+    for (const [i, part] of parts.entries()) {
+        // the first part starts the code, the last ends it, the rest go as early as they fit.
+        // shortcut: a `${...}` that makes the next part's text puts it too early, check that the parts are unique if it bites
+        const found = i === 0 ? 0 : i === last ? code.length - part.length : code.indexOf(part, at);
+        if (found < at || (i === 0 && !code.startsWith(part)) || (i === last && !code.endsWith(part)))
+            return null;
+        if (i) {
+            holes.push([at, found]);
+            for (; at < found; at++)
+                map.push(embedded.map[from]);
+            from++;
+        }
+        for (let k = 0; k < part.length; k++)
+            map.push(embedded.map[from + k]);
+        from += part.length;
+        at = found + part.length;
+    }
+    map.push(embedded.map[from]);
+    return at === code.length ? { map, holes } : null;
 }
 /** @returns The problems with the file's offsets, lines and columns, and a `fix` for each `]` an escape fixes. */
 function problemsInFile(problems, embedded, starts) {
-    // as the file writes it, w/o the `]`
+    // as the file writes it, without the `]`
     const escape = embedded.escapedBracket.slice(0, -1);
     return problems.map((problem) => {
         const start = embedded.map[problem.start];

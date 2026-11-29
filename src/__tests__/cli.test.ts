@@ -29,22 +29,22 @@ module.exports = {
 `
 
 describe("forgelint", () => {
-    it("checks the config's files & exits with 1 on errors", () => {
+    it("checks the config's files and exits with 1 on errors", () => {
         const run = forgelint([])
 
         assert.equal(run.status, 1, run.stderr)
         assert.match(
             run.stdout,
-            /commands\/typos\.js\n\s+6:16\s+error\s+Unknown function \$sendMesage\. Did you mean \$sendMessage\?\s+unknown-function/
+            /commands\/typos\.js\n\s+6:16\s+error\s+Unknown function with name \$sendMesage \(did you mean \$sendMessage\?\)\s+unknown-function/
         )
-        assert.match(run.stdout, /11 errors, 2 warnings, 2 info/)
-        assert.match(run.stdout, /Unknown event guildMemberAd\. Did you mean guildMemberAdd\?/)
+        assert.match(run.stdout, /15 errors, 8 warnings, 2 info/)
+        assert.match(run.stdout, /Unknown event with name guildMemberAd \(did you mean guildMemberAdd\?\)/)
         assert.match(run.stdout, /Variable bonus is set but never read/)
-        assert.match(run.stdout, /Argument "number" of \$double must be a number, not "two"/)
+        assert.match(run.stdout, /Argument "number" of \$double must be a number \(got "two"\)/)
         assert.doesNotMatch(run.stdout, /ping\.js/)
     })
 
-    it("takes paths, & exits with 0 w/o errors", () => {
+    it("takes paths, and exits with 0 without errors", () => {
         const run = forgelint(["commands/ping.js", "commands/messy.js"])
 
         assert.equal(run.status, 0, run.stdout + run.stderr)
@@ -58,7 +58,7 @@ describe("forgelint", () => {
         assert.deepEqual(typos.problems[0], {
             rule: "unknown-function",
             severity: "error",
-            message: "Unknown function $sendMesage. Did you mean $sendMessage?",
+            message: "Unknown function with name $sendMesage (did you mean $sendMessage?)",
             line: 6,
             column: 16,
         })
@@ -94,7 +94,7 @@ describe("forgelint", () => {
         )
     })
 
-    it("init creates a config, & keeps it after", () => {
+    it("init creates a config, and keeps it after", () => {
         const root = folder({})
 
         assert.equal(forgelint(["init"], root).status, 0)
@@ -102,7 +102,7 @@ describe("forgelint", () => {
         assert.match(forgelint(["init"], root).stdout, /kept/)
     })
 
-    it("init writes export default in an ESM bot, & that config loads", () => {
+    it("init writes export default in an ESM bot, and that config loads", () => {
         const root = folder({
             "package.json": `{ "type": "module" }`,
             "commands/a.js": "export default { code: `$pingms` }",
@@ -130,10 +130,10 @@ describe("forgelint", () => {
     })
 
     it("finds the config in a folder above", () => {
-        assert.match(forgelint([], join(EXAMPLE, "commands")).stdout, /11 errors, 2 warnings, 2 info/)
+        assert.match(forgelint([], join(EXAMPLE, "commands")).stdout, /15 errors, 8 warnings, 2 info/)
     })
 
-    it("init takes flags before it & --config, & picks the export by extension", () => {
+    it("init takes flags before it and --config, and picks the export by extension", () => {
         const root = folder({})
 
         assert.equal(forgelint(["--json", "init"], root).status, 0)
@@ -143,7 +143,7 @@ describe("forgelint", () => {
         assert.match(readFileSync(join(root, "lint.config.mjs"), "utf8"), /^export default config$/m)
     })
 
-    it("w/ --json, prints only JSON to stdout & notes to stderr", () => {
+    it("with --json, prints only JSON to stdout and notes to stderr", () => {
         const root = folder({
             "forgelint.config.js": `module.exports = { extensions: ["forge.nope"] }`,
             "a.js": "module.exports = { code: `$ping` }",
@@ -165,9 +165,9 @@ describe("forgelint", () => {
         assert.equal(run.status, 0, "killed by the timeout")
     })
 
-    it("refuses unknown options & a missing config", () => {
-        assert.match(forgelint(["--watch"]).stderr, /--watch is not an option/)
-        assert.match(forgelint(["--config", "nope.js"]).stderr, /There is no config file/)
-        assert.match(forgelint(["--config", "--json"]).stderr, /--config needs a file/)
+    it("refuses unknown options and a missing config", () => {
+        assert.match(forgelint(["--watch"]).stderr, /Unknown option with name --watch/)
+        assert.match(forgelint(["--config", "nope.js"]).stderr, /Config file .* does not exist/)
+        assert.match(forgelint(["--config", "--json"]).stderr, /Option --config is missing its file/)
     })
 })

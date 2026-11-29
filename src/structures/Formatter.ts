@@ -2,7 +2,7 @@ import { indentAt } from "../functions/embedded"
 import { lineStarts, locate } from "../functions/text"
 import { Rule } from "../types"
 import { FunctionRegistry } from "./FunctionRegistry"
-import { ICall, Parser, flatten } from "./Parser"
+import { ICall, IParsed, Parser, flatten } from "./Parser"
 
 /** Replaces `start`..`end` with `text`. */
 export interface IEdit {
@@ -16,7 +16,7 @@ export interface IFormatOptions {
     /** Whether a real line break is here. Defaults to every `\n`. An escaped `\n` in a JavaScript string isn't one. */
     isLineBreak?: (index: number) => boolean
     /**
-     * The indentation of the line the code starts on, for example the `code:` line.
+     * The indentation of the line the code starts on, e.g. the `code:` line.
      * @default ""
      */
     indent?: string
@@ -65,9 +65,15 @@ export class Formatter {
         return applyEdits(code, this.edits(code, options))
     }
 
-    /** @returns The edits, in code order. */
-    public edits(code: string, options: IFormatOptions = {}): IEdit[] {
-        const { calls, findings } = Parser.parse(code, this.registry)
+    /**
+     * @param parsed The code already parsed with these functions, to parse it once for the linter too.
+     * @returns The edits, in code order.
+     */
+    public edits(
+        code: string,
+        options: IFormatOptions = {},
+        { calls, findings }: IParsed = Parser.parse(code, this.registry)
+    ): IEdit[] {
         const edits: IEdit[] = flatten(calls)
             .map((call) => ({ start: call.nameStart, end: call.nameEnd, text: call.spelling.slice(1) }))
             .filter((edit) => code.slice(edit.start, edit.end) !== edit.text)
@@ -110,7 +116,7 @@ class Layout {
         this.align = !!options.alignToKey
         this.collect(calls, null)
 
-        // nothing nested to learn the step from? the gap between `code:` & the 1st code line is one too
+        // nothing nested to learn the step from? the gap between `code:` and the first code line is one too
         const step = this.align ? this.keyStep() : undefined
         this.unit = indent === "tab" ? "\t" : indent ? " ".repeat(indent) : (this.guessUnit() ?? step ?? "    ")
         this.base = this.align ? this.first + this.unit : this.guessBase()
@@ -157,7 +163,7 @@ class Layout {
      */
     private run(start: number, end: number): IEdit[] {
         const token = this.tokens.get(end)
-        // w/ `alignToKey`, the code's 1st & last lines count too: they touch the quotes, not text
+        // with `alignToKey`, the code's first and last lines count too: they touch the quotes, not text
         const opens = this.after.has(start) || (this.align && start === 0)
         const closes = !!token || (this.align && end === this.code.length)
         if (!opens || !closes) return []
@@ -178,7 +184,7 @@ class Layout {
             from = at + 1
         }
 
-        // no token = the closing line
+        // no token means the closing line
         const indent = token ? this.indentFor(token) : this.first
         edit(from, end, indent)
         this.indents.set(from, indent)

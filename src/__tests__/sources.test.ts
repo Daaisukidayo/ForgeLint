@@ -8,7 +8,7 @@ const CODE = new Set(["code"])
 const codesOf = (source: string, keys = CODE) =>
     scanScript(source, keys).literals.map((literal) => cook(source, literal).code)
 
-describe("JS & TS files", () => {
+describe("JS and TS files", () => {
     it("give the strings of code keys, as JS reads them", () => {
         const source = [
             "module.exports = [",
@@ -33,7 +33,7 @@ describe("JS & TS files", () => {
         assert.deepEqual(codesOf("x = { code: `Hi ${user.name}! $ping` }"), [`Hi ${HOLE}! $ping`])
     })
 
-    it("skip comments, types, regexes & keys outside objects", () => {
+    it("skip comments, types, regexes and keys outside objects", () => {
         const source = [
             "// { code: `$commented` }",
             "/* { code: `$blocked` } */",
@@ -63,7 +63,7 @@ describe("JS & TS files", () => {
 })
 
 describe("functions a file defines", () => {
-    it("custom ones, w/ their params", () => {
+    it("custom ones, with their parameters", () => {
         const source = `
             export default new ForgeFunction({
                 name: "give",
@@ -71,7 +71,7 @@ describe("functions a file defines", () => {
                 code: \`$ping\`,
             })
             module.exports = { name: "plain", params: [], brackets: false, code: "" }
-            module.exports = { name: "ping", type: "messageCreate", code: "" }
+            module.exports = { name: "English", code: "en" }
         `
 
         assert.deepEqual(scanScript(source, CODE).definitions, [
@@ -81,12 +81,29 @@ describe("functions a file defines", () => {
                 brackets: undefined,
                 params: ["user", { name: "amount", type: "Number", required: false }],
                 firstParamCondition: false,
+                code: "$ping",
             },
-            { name: "plain", kind: "custom", brackets: false, params: [], firstParamCondition: false },
+            { name: "plain", kind: "custom", brackets: false, params: [], firstParamCondition: false, code: "" },
         ])
     })
 
-    it("natives w/ their args, as objects or `Arg.*` calls", () => {
+    it("`{ name, code }` without params only in a custom functions folder", () => {
+        const source = 'module.exports = { name: "English", code: "en" }'
+
+        assert.deepEqual(scanScript(source, CODE).definitions, [])
+        assert.deepEqual(scanScript(source, CODE, true).definitions, [
+            {
+                name: "English",
+                kind: "custom",
+                brackets: undefined,
+                params: [],
+                firstParamCondition: false,
+                code: "en",
+            },
+        ])
+    })
+
+    it("natives with their arguments, as objects or `Arg.*` calls", () => {
         const source = `export default new NativeFunction({
             name: "$isOneOf",
             aliases: ["$oneOf"],
@@ -120,7 +137,7 @@ describe("functions a file defines", () => {
         ])
     })
 
-    it("native args it can't read as null", () => {
+    it("native arguments it can't read as null", () => {
         for (const args of ["ARGS", "[...ARGS]", "[makeArg()]", "[{ name }]"]) {
             const source = `new NativeFunction({ name: "$x", brackets: true, args: ${args} })`
             assert.equal(scanScript(source, CODE).definitions[0].args, null, args)

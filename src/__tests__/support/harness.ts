@@ -10,7 +10,7 @@ export const EXAMPLE = join(ROOT, "example")
 
 /** ForgeScript's functions plus a custom `$greet[name]`. */
 export const registry = new FunctionRegistry(new Project({}, ROOT).functions.functions)
-registry.add(fromCustom({ name: "greet", params: ["name"], code: "" }, "test"))
+registry.add(fromCustom({ name: "greet", params: ["name"] }, "test"))
 
 export const lint = (code: string, rules?: RuleSettings) => new Linter(registry, rules).lint(code)
 

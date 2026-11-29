@@ -1,3 +1,4 @@
+import { ICommandName } from "../types";
 /** A string literal in a file. */
 export interface ILiteral {
     /** Its text, quotes excluded. */
@@ -13,7 +14,16 @@ export interface ILiteral {
         start: number;
         end: number;
     };
+    /** For a `messageCreate` command's `code`: its name, aliases and case, if they're plain values and no `MATCHING` key is there. The `name` string's text, quotes excluded. */
+    name?: ICommandName & {
+        start: number;
+        end: number;
+    };
+    /** Whether it's a custom function's `code`. */
+    custom?: boolean;
 }
+/** Keys that change whether a message needs the prefix. Commands with them aren't checked for duplicates. */
+export declare const MATCHING: string[];
 /** A custom function's parameter, as written. */
 export interface IParam {
     name: string;
@@ -32,7 +42,7 @@ export interface IArgObject {
 /** `Arg.requiredString("name", ...)`. It gets run with the bot's ForgeScript `Arg` later. */
 export interface IArgCall {
     method: string;
-    /** Literals, `undefined` for anything else, like an enum. */
+    /** Literals, `undefined` for anything else, e.g. an enum. */
     values: Array<string | boolean | undefined>;
 }
 /** A function a file defines, read without running it. */
@@ -51,6 +61,8 @@ export interface IDefinition {
     unwrap?: boolean | null;
     aliases?: string[];
     deprecated?: boolean;
+    /** A custom function's code, `null` if it's not a plain string. */
+    code?: string | null;
 }
 export interface IScriptScan {
     /** The values of the code keys. */
@@ -59,7 +71,8 @@ export interface IScriptScan {
 }
 /**
  * Finds ForgeScript in a JavaScript or TypeScript file without running it.
- * @param keys Keys holding ForgeScript, for example `code`.
+ * @param keys Keys holding ForgeScript, e.g. `code`.
+ * @param functions Whether the file is in a custom functions folder: a `{ name, code }` without `params` defines a function there.
  */
-export declare function scanScript(source: string, keys: Set<string>): IScriptScan;
+export declare function scanScript(source: string, keys: Set<string>, functions?: boolean): IScriptScan;
 //# sourceMappingURL=script.d.ts.map

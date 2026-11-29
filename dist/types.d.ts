@@ -13,6 +13,8 @@ export declare enum Rule {
     unknownFunction = "unknown-function",
     /** A command's `type` that is no event: the command never runs. */
     unknownEvent = "unknown-event",
+    /** Two `messageCreate` commands with one name: a message runs both. */
+    duplicateCommand = "duplicate-command",
     /** `$pingms` is `$ping` followed by `ms`. */
     gluedName = "glued-name",
     tooFewArguments = "too-few-arguments",
@@ -25,16 +27,41 @@ export declare enum Rule {
     unescapedBracket = "unescaped-bracket",
     /** A top-level `]` that closes nothing. */
     strayBracket = "stray-bracket",
-    /** A literal that can't be the argument's type, for example `$round[abc]`. */
+    /** `$#!fn` instead of `$!#fn`, or `$@[` without a `]` on its line: it gets printed. */
+    modifierOrder = "modifier-order",
+    /** A literal that can't be the argument's type, e.g. `$round[abc]`. */
     invalidArgument = "invalid-argument",
+    /** `1=1`, `a==b&&c==d` and other conditions that are never true or never false. */
+    invalidCondition = "invalid-condition",
+    /** Spaces that `==` or `!=` compare too, e.g. in `$get[x] == 1`. */
+    conditionSpaces = "condition-spaces",
+    /** `$else` or `$elseIf` outside `$ifx`: it runs on its own. */
+    misplacedElse = "misplaced-else",
+    /** Code after `$stop` in the same argument, or at the top level. */
+    unreachableCode = "unreachable-code",
+    /** Problems around a `${...}`. They're hidden: ForgeLint can't point at them in its text. */
+    interpolatedCode = "interpolated-code",
+    /** `$break` outside `$loop` or `$while`, or `$return` outside a function or a callback: the command stops with an error. */
+    misplacedStatement = "misplaced-statement",
+    /** `$!if[...]`: `$!` and `$@[...]` do nothing on a function that returns its code's output as is. `$!@[,]fn`: `$!` drops what `$@[...]` would count. */
+    ignoredModifier = "ignored-modifier",
     /** A `$let` that nothing reads. */
     unusedVariable = "unused-variable",
+    /** A `$get` of a variable no `$let` sets. */
+    undefinedVariable = "undefined-variable",
     deprecated = "deprecated",
     /** `$authorid` instead of `$authorID`. */
     functionCase = "function-case"
 }
 export type RuleSetting = `${Severity}` | "off";
 export type RuleSettings = Partial<Record<`${Rule}`, RuleSetting>>;
+/** What a message must start with to run a `messageCreate` command. */
+export interface ICommandName {
+    name: string;
+    aliases: string[];
+    /** Its `nameCaseInsensitive`. Without it, case doesn't count since ForgeScript 2.7.0. */
+    caseInsensitive?: boolean;
+}
 export interface IProblem {
     rule: Rule;
     severity: Severity;
@@ -54,7 +81,7 @@ export interface IFunctionArg {
     required: boolean;
     /** Takes every field from here on. */
     rest: boolean;
-    /** Parsed as a condition, like `a==b`. */
+    /** Parsed as a condition, e.g. `a==b`. */
     condition: boolean;
     /** The `ArgType` name: `String`, `Number`, `Enum` and others. */
     type: string;
@@ -74,12 +101,14 @@ export interface IFunctionInfo {
     unwrap: boolean;
     deprecated: boolean;
     description: string;
-    /** Who adds it: `ForgeScript`, a package or a file. */
+    /** Who adds it: `ForgeScript`, a package or a file. Rules about what ForgeScript's own functions do apply only to `ForgeScript`. */
     source: string;
     /** Its arguments are unknown, it was found by name only. They aren't checked. */
     loose?: boolean;
-    /** It may run code ForgeLint can't see with the caller's variables: a custom function, or a function of an extension that runs code with the caller's context. */
+    /** It may run code ForgeLint can't see with the caller's variables: a custom function, or a function of an extension that runs code with the caller's context or reads or sets its variables. `unused-variable` and `undefined-variable` skip code that calls it, unless it has its `code`. */
     opaque?: boolean;
+    /** A custom function's code. `unused-variable` reads which of the caller's variables it reads, instead of skipping the code calling it. */
+    code?: string;
 }
 /** `forgelint.config.js`. Paths in it are relative to it. */
 export interface IForgeLintConfig {
@@ -89,7 +118,7 @@ export interface IForgeLintConfig {
      */
     include?: string | string[];
     /**
-     * File or folder names to skip anywhere, or paths from the config's folder, for example `"tests"` or `"src/legacy"`.
+     * File or folder names to skip anywhere, or paths from the config's folder, e.g. `"tests"` or `"src/legacy"`.
      * `node_modules` and folders whose names start with a dot are always skipped, as are `dist`, `build`, `docs` and `coverage` at the top level.
      */
     exclude?: string | string[];
@@ -98,13 +127,13 @@ export interface IForgeLintConfig {
      * @default ["code"]
      */
     properties?: string | string[];
-    /** Folders with custom functions, like the `functions` option of `ForgeClient`. They must be compiled `.js`. */
+    /** Folders with custom functions. ForgeLint runs their `.js` files and reads the `.ts` ones in `include`. */
     functions?: string | string[];
-    /** Folders with your own `NativeFunction`s, as compiled `.js`. */
+    /** Folders with your own `NativeFunction`s. ForgeLint runs their `.js` files and reads the `.ts` ones in `include`. */
     natives?: string | string[];
     /** Extensions to load functions and events from, by package name. Defaults to every dependency that depends on ForgeScript. */
     extensions?: string | string[];
-    /** Functions ForgeLint can't find in your files, for example ones whose names are built in code. They are never reported as unknown. The `$` is optional. */
+    /** Functions ForgeLint can't find in your files, e.g. ones whose names are built in code. They are never reported as unknown. The `$` is optional. */
     known?: string | string[];
     rules?: RuleSettings;
     /** Spaces per indent level, or `"tab"`. Defaults to the indent the code already uses, otherwise 4. */

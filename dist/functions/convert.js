@@ -5,7 +5,7 @@ exports.fromNative = fromNative;
 exports.fromCustom = fromCustom;
 const forgescript_1 = require("@tryforge/forgescript");
 const metadata_1 = require("./metadata");
-/** @param type An `ArgType`, or its name, the way custom function parameters take it. */
+/** @param type An `ArgType`, or its name. */
 const typeName = (type, argTypes) => (typeof type === "number" ? argTypes[type] : typeof type === "string" ? type : undefined) ?? "String";
 const fromArg = (arg, argTypes) => ({
     name: arg.name,
@@ -13,7 +13,7 @@ const fromArg = (arg, argTypes) => ({
     rest: !!arg.rest,
     condition: !!arg.condition,
     type: typeName(arg.type, argTypes),
-    // FS looks values up by key
+    // forgescript looks values up by key
     enum: arg.enum ? Object.keys(arg.enum).filter((key) => arg.enum[key] !== undefined) : undefined,
 });
 /**
@@ -37,7 +37,7 @@ function fromNative(data, source, argTypes = forgescript_1.ArgType) {
     return (0, metadata_1.fromMetadata)({ ...data, args: data.args?.map((arg) => fromArg(arg, argTypes)) }, source);
 }
 /**
- * A custom function, built the way `ForgeFunction.asNative` builds it.
+ * A custom function.
  * @param argTypes The `ArgType` of the ForgeScript it's for. Defaults to ForgeLint's.
  */
 function fromCustom(data, source, argTypes = forgescript_1.ArgType) {
@@ -63,6 +63,7 @@ function fromCustom(data, source, argTypes = forgescript_1.ArgType) {
         source,
         // it gets a copy of the caller's variables
         opaque: true,
+        code: typeof data.code === "string" ? data.code : undefined,
     };
 }
 //# sourceMappingURL=convert.js.map

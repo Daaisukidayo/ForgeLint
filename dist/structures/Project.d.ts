@@ -15,7 +15,6 @@ export interface IFileReport {
 /** A bot's files, checked together. */
 export declare class Project {
     readonly config: IForgeLintConfig;
-    readonly root: string;
     /** What failed to load. Shown, not fatal. */
     readonly notes: string[];
     private readonly keys;
@@ -24,6 +23,10 @@ export declare class Project {
     private forge;
     /** What a command's `type` can be, set with `loaded`. `undefined` means unchecked: the events of ForgeScript itself couldn't be read. */
     private events?;
+    /** ForgeScript's version, set with `loaded`. */
+    private version?;
+    /** Absolute. */
+    readonly root: string;
     /**
      * @param root What config paths are relative to. Defaults to the current folder.
      * @throws On a bad config.
@@ -50,6 +53,9 @@ export declare class Project {
      */
     check(paths?: string[], brackets?: boolean): IFileReport[];
     private scan;
+    private codesIn;
+    /** @returns Whether the file is in a folder of the config's `functions`. */
+    private inFunctions;
     /** @param top Only here do `dist` and the like get skipped: `commands/docs` is fine. */
     private walk;
     /** @returns Whether the config's `exclude` names it, by name or path. */

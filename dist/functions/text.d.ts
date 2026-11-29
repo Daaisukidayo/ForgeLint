@@ -22,10 +22,10 @@ export declare function distance(a: string, b: string, max: number): number;
 /** @returns The closest of `names`, if it's close enough to be a typo. Case doesn't count. */
 export declare function closest(name: string, names: Iterable<string>): string | undefined;
 /**
- * @param name For example the alias the code used. Defaults to its own name.
- * @returns For example `$sendMessage[channel ID;content?;return message ID?]`.
+ * @param name E.g. the alias the code used. Defaults to its own name.
+ * @returns E.g. `$sendMessage[channel ID;content?;return message ID?]`.
  */
 export declare function signature(fn: IFunctionInfo, name?: string): string;
-/** @returns For example `1 argument` or `2 arguments`. */
+/** @returns E.g. `1 argument` or `2 arguments`. */
 export declare const plural: (count: number, word: string) => string;
 //# sourceMappingURL=text.d.ts.map

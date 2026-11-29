@@ -1,6 +1,6 @@
-import { IArg, IForgeFunction, INativeFunction } from "@tryforge/forgescript";
+import { IArg, IForgeFunction, IForgeFunctionParam, INativeFunction } from "@tryforge/forgescript";
 import { IFunctionArg, IFunctionInfo } from "../types";
-import { IArgCall } from "./script";
+import { IArgCall, IParam } from "./script";
 /** `ArgType` names by number. */
 export type ArgTypes = Record<number, string>;
 /**
@@ -11,8 +11,11 @@ export declare function fromArgCall(call: IArgCall, Arg: Record<string, unknown>
 /** @param argTypes The `ArgType` of the ForgeScript it's built with. Defaults to ForgeLint's. */
 export declare function fromNative(data: INativeFunction<IArg[]>, source: string, argTypes?: ArgTypes): IFunctionInfo;
 /**
- * A custom function, built the way `ForgeFunction.asNative` builds it.
+ * A custom function.
  * @param argTypes The `ArgType` of the ForgeScript it's for. Defaults to ForgeLint's.
  */
-export declare function fromCustom(data: IForgeFunction, source: string, argTypes?: ArgTypes): IFunctionInfo;
+export declare function fromCustom(data: Pick<IForgeFunction, "name" | "brackets" | "firstParamCondition"> & {
+    params?: Array<string | IForgeFunctionParam | IParam>;
+    code?: string | null;
+}, source: string, argTypes?: ArgTypes): IFunctionInfo;
 //# sourceMappingURL=convert.d.ts.map

@@ -5,7 +5,6 @@ import { locate } from "./text"
 
 /** ForgeScript inside a file. */
 export interface IEmbedded {
-    /** The code as ForgeScript gets it. */
     code: string
     /** The file offset of each code character, plus the end's at `code.length`. */
     map: number[]
@@ -17,6 +16,10 @@ export interface IEmbedded {
     escapedBracket: string
     /** Its command's `type`, as `ILiteral` has it. */
     event?: ILiteral["event"]
+    /** Its command's `name`, as `ILiteral` has it. */
+    name?: ILiteral["name"]
+    /** Whether it's a custom function's code. */
+    custom?: boolean
 }
 
 /** Rules an escape before the `]` fixes. */
@@ -87,7 +90,7 @@ export function cook(source: string, literal: ILiteral): IEmbedded {
             push(ESCAPES[next], i)
             i += 2
         } else if (next === "\r") {
-            // line continuation = nothing
+            // a line continuation adds nothing
             i += source[i + 2] === "\n" ? 3 : 2
         } else if (next === "\n" || (next && SEPARATORS.includes(next))) {
             i += 2
@@ -95,7 +98,7 @@ export function cook(source: string, literal: ILiteral): IEmbedded {
             push(charOf(source.slice(i + 2, i + 4)), i)
             i += 4
         } else if (next === "u" && source[i + 2] === "{") {
-            // a `}` past the literal = broken escape, don't jump there
+            // a `}` past the literal means a broken escape, don't jump there
             const close = source.indexOf("}", i)
             const end = close === -1 || close >= literal.end ? literal.end : close
             push(charOf(source.slice(i + 3, end)), i)
@@ -122,12 +125,48 @@ export function cook(source: string, literal: ILiteral): IEmbedded {
         indent: indentAt(source, literal.start),
         escapedBracket: literal.raw ? "\\]" : "\\\\]",
         event: literal.event,
+        name: literal.name,
+        custom: literal.custom,
     }
+}
+
+/**
+ * @param code The code the bot got, with what each `${...}` made.
+ * @returns The file offset of each of its characters, plus the end's, and where each `${...}`'s text is in the code.
+ * That text gets the offset of the `$`. `null` if the code isn't this literal's.
+ */
+export function mapOf(embedded: IEmbedded, code: string): { map: number[]; holes: Array<[number, number]> } | null {
+    const parts = embedded.code.split(HOLE)
+    const last = parts.length - 1
+    const map: number[] = []
+    const holes: Array<[number, number]> = []
+    // in the literal and in the code
+    let from = 0
+    let at = 0
+
+    for (const [i, part] of parts.entries()) {
+        // the first part starts the code, the last ends it, the rest go as early as they fit.
+        // shortcut: a `${...}` that makes the next part's text puts it too early, check that the parts are unique if it bites
+        const found = i === 0 ? 0 : i === last ? code.length - part.length : code.indexOf(part, at)
+        if (found < at || (i === 0 && !code.startsWith(part)) || (i === last && !code.endsWith(part))) return null
+
+        if (i) {
+            holes.push([at, found])
+            for (; at < found; at++) map.push(embedded.map[from])
+            from++
+        }
+        for (let k = 0; k < part.length; k++) map.push(embedded.map[from + k])
+        from += part.length
+        at = found + part.length
+    }
+
+    map.push(embedded.map[from])
+    return at === code.length ? { map, holes } : null
 }
 
 /** @returns The problems with the file's offsets, lines and columns, and a `fix` for each `]` an escape fixes. */
 export function problemsInFile(problems: IProblem[], embedded: IEmbedded, starts: number[]): IProblem[] {
-    // as the file writes it, w/o the `]`
+    // as the file writes it, without the `]`
     const escape = embedded.escapedBracket.slice(0, -1)
 
     return problems.map((problem) => {

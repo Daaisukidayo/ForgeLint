@@ -10,7 +10,7 @@ describe("the formatter", () => {
         assert.equal(format("$AUTHORID $Get[x]"), "$authorID $get[x]")
     })
 
-    it("indents nested functions, & a function's ; and ] like its line", () => {
+    it("indents nested functions, and a function's ; and ] like its line", () => {
         const messy = code(
             "",
             "    $if[$get[x]==1;",
@@ -36,7 +36,7 @@ describe("the formatter", () => {
         assert.equal(format(code("$if[x==1;", "$title[a]", "]"), "tab"), code("$if[x==1;", "\t$title[a]", "]"))
     })
 
-    it("keeps text lines & whitespace touching text as written", () => {
+    it("keeps text lines and whitespace touching text as written", () => {
         const text = code(
             "$title[Hi]",
             "   Some text",
@@ -49,7 +49,7 @@ describe("the formatter", () => {
         assert.equal(format(text), text)
     })
 
-    it("drops trailing whitespace after code & empties blank lines", () => {
+    it("drops trailing whitespace after code and empties blank lines", () => {
         assert.equal(format("$let[a;1]   \n    \n$let[b;2]"), "$let[a;1]\n\n$let[b;2]")
     })
 
@@ -75,7 +75,7 @@ describe("the formatter", () => {
         )
     })
 
-    it("w/ alignToKey, puts top-level lines 1 level under the key & the closing line in line w/ it", () => {
+    it("with alignToKey, puts top-level lines one level under the key and the closing line in line with it", () => {
         assert.equal(
             new Formatter(registry, 2).format("\n$if[x==1;\n$title[a]\n]\n", { indent: "    ", alignToKey: true }),
             "\n      $if[x==1;\n        $title[a]\n      ]\n    "
@@ -90,7 +90,7 @@ describe("the formatter", () => {
         )
     })
 
-    it("w/ alignToKey, learns the step from the key if nothing nests & leaves text lines alone", () => {
+    it("with alignToKey, learns the step from the key if nothing nests and leaves text lines alone", () => {
         // `code:` at 2, the code at 4, a text line at 0
         const code = "\n    $addTextDisplay[text===========\ntext---------------]\n  "
         assert.equal(new Formatter(registry).format(code, { indent: "  ", alignToKey: true }), code)
