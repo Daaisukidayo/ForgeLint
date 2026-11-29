@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.FunctionRegistry = void 0;
 const text_1 = require("../functions/text");
 const keyOf = (name) => (name.startsWith("$") ? name : `$${name}`).toLowerCase();
-/** The functions code can call. Matched like ForgeScript does it: in any case, the longest name wins. */
+/** The functions code can call. Names match in any case, and the longest one wins. */
 class FunctionRegistry {
     /** Maps a lowercased name or alias to its entry. */
     entries = new Map();
@@ -30,8 +30,8 @@ class FunctionRegistry {
         };
     }
     /**
-     * The first function of a name stays, like in ForgeScript.
-     * @param override Replace it instead, like custom functions do.
+     * The first function of a name stays.
+     * @param override Replace it instead. Custom functions replace natives.
      * @returns Whether it got added.
      */
     add(fn, override = false) {

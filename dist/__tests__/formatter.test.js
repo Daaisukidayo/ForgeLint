@@ -12,7 +12,7 @@ const code = (...lines) => lines.join("\n");
     (0, node_test_1.it)("writes names in their declared case", () => {
         strict_1.default.equal((0, harness_1.format)("$AUTHORID $Get[x]"), "$authorID $get[x]");
     });
-    (0, node_test_1.it)("indents nested functions, & a function's ; and ] like its line", () => {
+    (0, node_test_1.it)("indents nested functions, and a function's ; and ] like its line", () => {
         const messy = code("", "    $if[$get[x]==1;", "    $title[Yes]", "        ;", "            $title[No]", "              ]", "");
         strict_1.default.equal((0, harness_1.format)(messy, 4), code("", "    $if[$get[x]==1;", "        $title[Yes]", "    ;", "        $title[No]", "    ]", ""));
     });
@@ -21,11 +21,11 @@ const code = (...lines) => lines.join("\n");
         strict_1.default.equal((0, harness_1.format)(code("$if[x==1;", "$title[a]", "]")), code("$if[x==1;", "    $title[a]", "]"));
         strict_1.default.equal((0, harness_1.format)(code("$if[x==1;", "$title[a]", "]"), "tab"), code("$if[x==1;", "\t$title[a]", "]"));
     });
-    (0, node_test_1.it)("keeps text lines & whitespace touching text as written", () => {
+    (0, node_test_1.it)("keeps text lines and whitespace touching text as written", () => {
         const text = code("$title[Hi]", "   Some text", "      $username", "$description[", "  line one", "  $get[x]", "]");
         strict_1.default.equal((0, harness_1.format)(text), text);
     });
-    (0, node_test_1.it)("drops trailing whitespace after code & empties blank lines", () => {
+    (0, node_test_1.it)("drops trailing whitespace after code and empties blank lines", () => {
         strict_1.default.equal((0, harness_1.format)("$let[a;1]   \n    \n$let[b;2]"), "$let[a;1]\n\n$let[b;2]");
     });
     (0, node_test_1.it)("is stable", () => {
@@ -43,7 +43,7 @@ const code = (...lines) => lines.join("\n");
     (0, node_test_1.it)("indents from the line the code starts on in its file", () => {
         strict_1.default.equal(new __1.Formatter(harness_1.registry, 2).format("$if[x==1;\n$title[a]\n]", { indent: "    " }), "$if[x==1;\n      $title[a]\n    ]");
     });
-    (0, node_test_1.it)("w/ alignToKey, puts top-level lines 1 level under the key & the closing line in line w/ it", () => {
+    (0, node_test_1.it)("with alignToKey, puts top-level lines one level under the key and the closing line in line with it", () => {
         strict_1.default.equal(new __1.Formatter(harness_1.registry, 2).format("\n$if[x==1;\n$title[a]\n]\n", { indent: "    ", alignToKey: true }), "\n      $if[x==1;\n        $title[a]\n      ]\n    ");
         // too deep code gets pulled up to it
         strict_1.default.equal(new __1.Formatter(harness_1.registry).format("\n        $if[x==1;\n          $ping\n        ]\n  ", {
@@ -51,7 +51,7 @@ const code = (...lines) => lines.join("\n");
             alignToKey: true,
         }), "\n    $if[x==1;\n      $ping\n    ]\n  ");
     });
-    (0, node_test_1.it)("w/ alignToKey, learns the step from the key if nothing nests & leaves text lines alone", () => {
+    (0, node_test_1.it)("with alignToKey, learns the step from the key if nothing nests and leaves text lines alone", () => {
         // `code:` at 2, the code at 4, a text line at 0
         const code = "\n    $addTextDisplay[text===========\ntext---------------]\n  ";
         strict_1.default.equal(new __1.Formatter(harness_1.registry).format(code, { indent: "  ", alignToKey: true }), code);

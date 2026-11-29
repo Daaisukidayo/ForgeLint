@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { extname, join, relative, resolve, sep } from "node:path"
-import { checkScript, checkText } from "../functions/check"
+import { checkText } from "../functions/check"
 import { ArgTypes, fromArgCall, fromCustom } from "../functions/convert"
 import { IEmbedded, cook } from "../functions/embedded"
 import {
@@ -61,7 +61,7 @@ interface IForge {
 
 /** If a function's arguments aren't plain, they aren't checked. */
 function infoOf(definition: IDefinition, source: string, forge: IForge): IFunctionInfo {
-    const { name, kind, brackets, params, firstParamCondition } = definition
+    const { name, kind, brackets, params, firstParamCondition, code } = definition
 
     if (kind === "native") {
         const args = definition.args?.map((arg) => ("method" in arg ? fromArgCall(arg, forge.Arg, forge.ArgType) : arg))
@@ -74,7 +74,7 @@ function infoOf(definition: IDefinition, source: string, forge: IForge): IFuncti
             aliases: definition.aliases ?? [],
             brackets,
             args: args as IFunctionArg[],
-            // FS turns it off w/o args
+            // forgescript turns it off without arguments
             unwrap: !!definition.unwrap && args.length > 0,
             deprecated: !!definition.deprecated,
             description: "",
@@ -85,7 +85,7 @@ function infoOf(definition: IDefinition, source: string, forge: IForge): IFuncti
     if (params === null || brackets === null) return FunctionRegistry.loose(name, source, brackets ?? false)
 
     return fromCustom(
-        { name, params: params as never, brackets: brackets ?? undefined, firstParamCondition, code: "" },
+        { name, params, brackets: brackets ?? undefined, firstParamCondition, code },
         source,
         forge.ArgType
     )
@@ -101,6 +101,10 @@ export class Project {
     private forge: IForge | null = null
     /** What a command's `type` can be, set with `loaded`. `undefined` means unchecked: the events of ForgeScript itself couldn't be read. */
     private events?: Set<string>
+    /** ForgeScript's version, set with `loaded`. */
+    private version?: string
+    /** Absolute. */
+    public readonly root: string
 
     /**
      * @param root What config paths are relative to. Defaults to the current folder.
@@ -108,17 +112,23 @@ export class Project {
      */
     public constructor(
         public readonly config: IForgeLintConfig = {},
-        public readonly root = process.cwd()
+        root = process.cwd()
     ) {
+        // `require` reads a relative path as a package name
+        this.root = resolve(root)
         validateRules(config.rules)
 
         const { indent } = config
         if (indent !== undefined && indent !== "tab" && !(Number.isInteger(indent) && indent > 0)) {
-            throw new Error(`indent must be a positive whole number or "tab", not ${JSON.stringify(indent)}.`)
+            throw new Error(
+                `Config property indent must be a positive whole number or "tab" (got ${JSON.stringify(indent)})`
+            )
         }
 
         if (config.alignToKey !== undefined && typeof config.alignToKey !== "boolean") {
-            throw new Error(`alignToKey must be true or false, not ${JSON.stringify(config.alignToKey)}.`)
+            throw new Error(
+                `Config property alignToKey must be true or false (got ${JSON.stringify(config.alignToKey)})`
+            )
         }
 
         this.keys = new Set(config.properties === undefined ? ["code"] : listOf(config.properties))
@@ -140,17 +150,18 @@ export class Project {
 
         const forgescript = findPackage(FORGESCRIPT, this.root)
         if (!forgescript) {
-            throw new Error(`Can't find ${FORGESCRIPT} from ${this.root}. ForgeLint reads its functions: install it.`)
+            throw new Error(`Package ${FORGESCRIPT} is not installed (searched from ${this.root})`)
         }
 
         const registry = new FunctionRegistry()
         const events = new Set<string>()
         const { Arg, ArgType } = require(forgescript) as IForge
         this.forge = { Arg, ArgType }
+        this.version = require(join(forgescript, "package.json")).version
         const extensions =
             this.config.extensions === undefined ? extensionsOf(this.root) : listOf(this.config.extensions)
 
-        // like in `ForgeClient`: exts load 1st & keep their names
+        // extensions load first and keep their names
         for (const name of extensions) {
             const dir = findPackage(name, this.root)
             if (dir) {
@@ -167,7 +178,7 @@ export class Project {
 
         const native = new Set<string>()
         this.load("ForgeScript's events", () => loadEvents(join(forgescript, "dist", "handlers"), native))
-        // w/o FS's own, every command would look wrong
+        // without forgescript's own, every command would look wrong
         this.events = native.size ? new Set([...native, ...events]) : undefined
 
         for (const dir of listOf(this.config.natives)) {
@@ -196,7 +207,7 @@ export class Project {
         const found = new Set<string>()
 
         for (const target of targets) {
-            if (!existsSync(target)) throw new Error(`There is no file or folder at ${target}.`)
+            if (!existsSync(target)) throw new Error(`Path ${target} does not exist`)
 
             if (statSync(target).isDirectory()) this.walk(target, found, true)
             else if (readable(target)) found.add(target)
@@ -214,43 +225,69 @@ export class Project {
     public check(paths?: string[], brackets = false): IFileReport[] {
         const scanned = this.files(paths).map((path) => this.scan(path))
 
-        // fns the files define count too
+        // functions the files define count too
         const registry = new FunctionRegistry(this.functions.functions)
         for (const { path, text, definitions } of scanned) {
-            // a native whose file runs code w/ the caller's ctx may read its variables. Custom ones always may
-            const opaque = CALLER.test(text)
+            // a native whose file runs code with the caller's context may read its variables. Custom ones always may
+            const caller = CALLER.test(text)
             for (const definition of definitions) {
-                registry.add({ opaque, ...infoOf(definition, shown(path, this.root), this.forge!) })
+                const info = infoOf(definition, shown(path, this.root), this.forge!)
+                registry.add({ ...info, opaque: info.opaque || caller })
             }
         }
 
-        const linter = new Linter(registry, this.config.rules, this.events)
+        const linter = new Linter(registry, this.config.rules, this.events, this.version)
         const formatter = new Formatter(registry, this.config.indent)
-        const options = { properties: [...this.keys], alignToKey: this.config.alignToKey ?? true }
+        const alignToKey = this.config.alignToKey ?? true
+        // only the files checked: one file given alone is checked against itself
+        const commands = scanned.flatMap(({ codes }) => codes.flatMap(({ name }) => (name ? [name] : [])))
 
         return scanned.map(({ path, text, codes }) => {
             let current = text
-            let result = checkText(text, codes, linter, formatter, options.alignToKey)
+            let now = codes
+            let result = checkText(text, codes, linter, formatter, alignToKey, commands)
 
-            // 1 at a time: escaping an unescaped `]` often fixes the stray one after it. Each round escapes another `]`
+            // one per code a round: escaping an unescaped `]` often fixes the stray one after it, or the next unescaped one
+            // in an outer function. Codes read on their own. Each round escapes another `]`
             for (let left = brackets ? text.split("]").length - 1 : 0; left > 0; left--) {
-                const fix = result.problems.find((problem) => problem.fix)?.fix
-                if (!fix) break
+                const fixes = now.flatMap(({ map }) => {
+                    const inside = (at: number) => at >= map[0] && at <= map[map.length - 1]
+                    return result.problems.find((problem) => problem.fix && inside(problem.fix.start))?.fix ?? []
+                })
+                if (!fixes.length) break
 
-                current = applyEdits(current, [fix])
-                result = checkScript(current, linter, formatter, options)
+                current = applyEdits(current, fixes)
+                now = this.codesIn(current, path)
+                result = checkText(current, now, linter, formatter, alignToKey, commands)
             }
 
             const final = result.formatted ?? current
-            const formatted = final === text ? undefined : final
-            return { path, file: shown(path, this.root), problems: result.problems, codes: codes.length, formatted }
+            return {
+                path,
+                file: shown(path, this.root),
+                problems: result.problems,
+                codes: codes.length,
+                formatted: final === text ? undefined : final,
+            }
         })
     }
 
     private scan(path: string): IScanned {
         const text = readFileSync(path, "utf8")
-        const { literals, definitions } = scanScript(text, this.keys)
+        const { literals, definitions } = scanScript(text, this.keys, this.inFunctions(path))
         return { path, text, codes: literals.map((literal) => cook(text, literal)), definitions }
+    }
+
+    private codesIn(text: string, path: string) {
+        return scanScript(text, this.keys, this.inFunctions(path)).literals.map((literal) => cook(text, literal))
+    }
+
+    /** @returns Whether the file is in a folder of the config's `functions`. */
+    private inFunctions(path: string) {
+        // a bad value is a note from loading the functions
+        return listOf(this.config.functions).some(
+            (dir) => typeof dir === "string" && path.startsWith(resolve(this.root, dir) + sep)
+        )
     }
 
     /** @param top Only here do `dist` and the like get skipped: `commands/docs` is fine. */

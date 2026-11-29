@@ -80,11 +80,11 @@ function closest(name, names) {
     return best;
 }
 /**
- * @param name For example the alias the code used. Defaults to its own name.
- * @returns For example `$sendMessage[channel ID;content?;return message ID?]`.
+ * @param name E.g. the alias the code used. Defaults to its own name.
+ * @returns E.g. `$sendMessage[channel ID;content?;return message ID?]`.
  */
 function signature(fn, name = fn.name) {
-    // args unknown, but it still takes some
+    // arguments unknown, but it still takes some
     if (fn.loose && fn.brackets !== undefined)
         return `${name}[...args]`;
     if (fn.brackets === undefined || !fn.args.length)
@@ -92,7 +92,7 @@ function signature(fn, name = fn.name) {
     const args = fn.args.map((arg) => `${arg.name}${arg.rest ? "..." : ""}${arg.required ? "" : "?"}`);
     return `${name}[${args.join(";")}]`;
 }
-/** @returns For example `1 argument` or `2 arguments`. */
+/** @returns E.g. `1 argument` or `2 arguments`. */
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 exports.plural = plural;
 //# sourceMappingURL=text.js.map

@@ -13,14 +13,14 @@ const convert_1 = require("./convert");
 exports.FORGESCRIPT = "@tryforge/forgescript";
 /** A file that may export a `NativeFunction`. */
 const NATIVE = /\bNativeFunction\s*\(\s*\{/;
-/** A file that may export an event handler, for example `new TimerEventHandler({`. */
+/** A file that may export an event handler, e.g. `new TimerEventHandler({`. */
 const EVENT = /EventHandler\s*\(\s*\{/;
 /**
- * Code that runs code with the caller's context, which can read the caller's variables.
+ * Code that runs code with the caller's context, or reads or sets the caller's variables itself.
  * Shortcut: it goes by ForgeScript's `ctx` naming, and a package calling it something else slips through. Widen it if one shows up.
  */
-exports.CALLER = /\bctx\.clone(?:Runtime|Empty)?\(|\.call\(\s*ctx\b|Interpreter\.run\(\s*ctx\b/;
-/** The rules of npm: a name like `../../x` can't send us outside `node_modules`. */
+exports.CALLER = /\bctx\.clone(?:Runtime|Empty)?\(|\.call\(\s*ctx\b|Interpreter\.run\(\s*ctx\b|\.(?:get|set|has|delete)Keyword\(/;
+/** The rules of npm: a name, e.g. `../../x`, can't send us outside `node_modules`. */
 const PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/i;
 function readPackage(dir) {
     try {
@@ -31,7 +31,7 @@ function readPackage(dir) {
     }
 }
 /**
- * Looks up `node_modules` folders like `require` does.
+ * Looks up `node_modules` in the folder and in each folder above it.
  * @returns The package's folder, `null` if it's not installed or not a valid name.
  */
 function findPackage(name, from) {
@@ -90,7 +90,7 @@ const failure = (error, file) => `${file}: ${error instanceof Error ? error.mess
 const touchesCaller = (dir) => scripts(dir).some((file) => exports.CALLER.test((0, node_fs_1.readFileSync)(file, "utf8")));
 exports.touchesCaller = touchesCaller;
 /**
- * Adds every `NativeFunction` in a folder, like `ForgeExtension.load` would, without starting the extension.
+ * Adds every `NativeFunction` in a folder without starting the extension.
  * @param argTypes The `ArgType` of the ForgeScript they're built with.
  * @param opaque Whether they may run code with the caller's variables, see `touchesCaller`.
  * @returns Why files failed to load.
@@ -99,7 +99,7 @@ exports.touchesCaller = touchesCaller;
 function loadNatives(dir, source, registry, argTypes, opaque = false) {
     const failures = [];
     for (const file of scripts(dir)) {
-        // reading's way cheaper than running every file of a pkg
+        // reading is way cheaper than running every file of a package
         if (!NATIVE.test((0, node_fs_1.readFileSync)(file, "utf8")))
             continue;
         try {
@@ -127,7 +127,7 @@ function loadEvents(dir, events) {
             continue;
         try {
             const handler = require(file).default;
-            // no `instanceof`: an ext w/ its own FS copy has another `BaseEventHandler`
+            // no `instanceof`: an extension with its own copy of forgescript has another `BaseEventHandler`
             if (typeof handler?.name === "string" && typeof handler.register === "function")
                 events.add(handler.name);
         }
@@ -138,7 +138,7 @@ function loadEvents(dir, events) {
     return failures;
 }
 /**
- * Adds custom functions like the `functions` option of `ForgeClient` does: a `.js` file exports one, an array or `ForgeFunction`s.
+ * Adds the custom functions in a folder: a `.js` file exports one, an array or `ForgeFunction`s.
  * They replace functions of the same name.
  * @returns Why files failed to load.
  * @throws If the folder doesn't exist.

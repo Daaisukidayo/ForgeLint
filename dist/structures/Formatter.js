@@ -33,9 +33,11 @@ class Formatter {
     format(code, options = {}) {
         return applyEdits(code, this.edits(code, options));
     }
-    /** @returns The edits, in code order. */
-    edits(code, options = {}) {
-        const { calls, findings } = Parser_1.Parser.parse(code, this.registry);
+    /**
+     * @param parsed The code already parsed with these functions, to parse it once for the linter too.
+     * @returns The edits, in code order.
+     */
+    edits(code, options = {}, { calls, findings } = Parser_1.Parser.parse(code, this.registry)) {
         const edits = (0, Parser_1.flatten)(calls)
             .map((call) => ({ start: call.nameStart, end: call.nameEnd, text: call.spelling.slice(1) }))
             .filter((edit) => code.slice(edit.start, edit.end) !== edit.text);
@@ -71,7 +73,7 @@ class Layout {
         this.first = options.indent ?? "";
         this.align = !!options.alignToKey;
         this.collect(calls, null);
-        // nothing nested to learn the step from? the gap between `code:` & the 1st code line is one too
+        // nothing nested to learn the step from? the gap between `code:` and the first code line is one too
         const step = this.align ? this.keyStep() : undefined;
         this.unit = indent === "tab" ? "\t" : indent ? " ".repeat(indent) : (this.guessUnit() ?? step ?? "    ");
         this.base = this.align ? this.first + this.unit : this.guessBase();
@@ -114,7 +116,7 @@ class Layout {
      */
     run(start, end) {
         const token = this.tokens.get(end);
-        // w/ `alignToKey`, the code's 1st & last lines count too: they touch the quotes, not text
+        // with `alignToKey`, the code's first and last lines count too: they touch the quotes, not text
         const opens = this.after.has(start) || (this.align && start === 0);
         const closes = !!token || (this.align && end === this.code.length);
         if (!opens || !closes)
@@ -136,7 +138,7 @@ class Layout {
             edit(from, this.code[at - 1] === "\r" && at - 1 >= from ? at - 1 : at, "");
             from = at + 1;
         }
-        // no token = the closing line
+        // no token means the closing line
         const indent = token ? this.indentFor(token) : this.first;
         edit(from, end, indent);
         this.indents.set(from, indent);

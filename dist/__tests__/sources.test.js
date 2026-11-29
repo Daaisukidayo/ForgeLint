@@ -9,7 +9,7 @@ const embedded_1 = require("../functions/embedded");
 const script_1 = require("../functions/script");
 const CODE = new Set(["code"]);
 const codesOf = (source, keys = CODE) => (0, script_1.scanScript)(source, keys).literals.map((literal) => (0, embedded_1.cook)(source, literal).code);
-(0, node_test_1.describe)("JS & TS files", () => {
+(0, node_test_1.describe)("JS and TS files", () => {
     (0, node_test_1.it)("give the strings of code keys, as JS reads them", () => {
         const source = [
             "module.exports = [",
@@ -29,7 +29,7 @@ const codesOf = (source, keys = CODE) => (0, script_1.scanScript)(source, keys).
     (0, node_test_1.it)("read a ${...} as one placeholder", () => {
         strict_1.default.deepEqual(codesOf("x = { code: `Hi ${user.name}! $ping` }"), [`Hi ${embedded_1.HOLE}! $ping`]);
     });
-    (0, node_test_1.it)("skip comments, types, regexes & keys outside objects", () => {
+    (0, node_test_1.it)("skip comments, types, regexes and keys outside objects", () => {
         const source = [
             "// { code: `$commented` }",
             "/* { code: `$blocked` } */",
@@ -54,7 +54,7 @@ const codesOf = (source, keys = CODE) => (0, script_1.scanScript)(source, keys).
     });
 });
 (0, node_test_1.describe)("functions a file defines", () => {
-    (0, node_test_1.it)("custom ones, w/ their params", () => {
+    (0, node_test_1.it)("custom ones, with their parameters", () => {
         const source = `
             export default new ForgeFunction({
                 name: "give",
@@ -62,7 +62,7 @@ const codesOf = (source, keys = CODE) => (0, script_1.scanScript)(source, keys).
                 code: \`$ping\`,
             })
             module.exports = { name: "plain", params: [], brackets: false, code: "" }
-            module.exports = { name: "ping", type: "messageCreate", code: "" }
+            module.exports = { name: "English", code: "en" }
         `;
         strict_1.default.deepEqual((0, script_1.scanScript)(source, CODE).definitions, [
             {
@@ -71,11 +71,26 @@ const codesOf = (source, keys = CODE) => (0, script_1.scanScript)(source, keys).
                 brackets: undefined,
                 params: ["user", { name: "amount", type: "Number", required: false }],
                 firstParamCondition: false,
+                code: "$ping",
             },
-            { name: "plain", kind: "custom", brackets: false, params: [], firstParamCondition: false },
+            { name: "plain", kind: "custom", brackets: false, params: [], firstParamCondition: false, code: "" },
         ]);
     });
-    (0, node_test_1.it)("natives w/ their args, as objects or `Arg.*` calls", () => {
+    (0, node_test_1.it)("`{ name, code }` without params only in a custom functions folder", () => {
+        const source = 'module.exports = { name: "English", code: "en" }';
+        strict_1.default.deepEqual((0, script_1.scanScript)(source, CODE).definitions, []);
+        strict_1.default.deepEqual((0, script_1.scanScript)(source, CODE, true).definitions, [
+            {
+                name: "English",
+                kind: "custom",
+                brackets: undefined,
+                params: [],
+                firstParamCondition: false,
+                code: "en",
+            },
+        ]);
+    });
+    (0, node_test_1.it)("natives with their arguments, as objects or `Arg.*` calls", () => {
         const source = `export default new NativeFunction({
             name: "$isOneOf",
             aliases: ["$oneOf"],
@@ -107,7 +122,7 @@ const codesOf = (source, keys = CODE) => (0, script_1.scanScript)(source, keys).
             },
         ]);
     });
-    (0, node_test_1.it)("native args it can't read as null", () => {
+    (0, node_test_1.it)("native arguments it can't read as null", () => {
         for (const args of ["ARGS", "[...ARGS]", "[makeArg()]", "[{ name }]"]) {
             const source = `new NativeFunction({ name: "$x", brackets: true, args: ${args} })`;
             strict_1.default.equal((0, script_1.scanScript)(source, CODE).definitions[0].args, null, args);

@@ -11,10 +11,18 @@ exports.default = new forgescript_1.NativeFunction({
     description: "Checks whether the code has no errors, returns bool. Warnings are ignored",
     unwrap: true,
     brackets: true,
-    args: [forgescript_1.Arg.requiredString("code", "The code to check")],
+    args: [
+        {
+            name: "code",
+            description: "The code to check",
+            type: forgescript_1.ArgType.String,
+            required: true,
+            rest: false,
+        },
+    ],
     output: forgescript_1.ArgType.Boolean,
     execute(ctx, [code]) {
-        const problems = new Linter_1.Linter((0, loaded_1.loadedFunctions)(), (0, loaded_1.rulesOf)(ctx.client)).lint(code);
+        const problems = new Linter_1.Linter((0, loaded_1.loadedFunctions)(), (0, loaded_1.rulesOf)(ctx.client), undefined, loaded_1.forgeVersion).lint(code);
         return this.success(!problems.some((problem) => problem.severity === types_1.Severity.error));
     },
 });

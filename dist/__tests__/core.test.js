@@ -30,7 +30,7 @@ const METADATA = [
 ];
 const registry = new core_1.FunctionRegistry(METADATA.map((fn) => (0, core_1.fromMetadata)(fn, "ForgeScript")));
 (0, node_test_1.describe)("forge.lint/core", () => {
-    (0, node_test_1.it)("loads w/o ForgeScript, & dist/... is shut", () => {
+    (0, node_test_1.it)("loads without ForgeScript, and dist/... is shut", () => {
         // in the repo, `forge.lint` is this package, through its `exports`
         const run = (code) => (0, node_child_process_1.spawnSync)(process.execPath, ["-e", code], { cwd: harness_1.ROOT, encoding: "utf8" });
         const loaded = run(`require("forge.lint/core")
@@ -51,22 +51,22 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             description: "",
             source: "ForgeScript",
         });
-        // FS turns it off w/o args
+        // forgescript turns it off without arguments
         strict_1.default.equal((0, core_1.fromMetadata)({ name: "$x", unwrap: true }, "test").unwrap, false);
     });
-    (0, node_test_1.it)("checks a file's text, w/ its lines", () => {
+    (0, node_test_1.it)("checks a file's text, with its lines", () => {
         const text = "module.exports = {\n    code: `$sendMesage[hi] $AUTHORID $arraySort[up]`,\n}\n";
         const { problems, edits } = (0, core_1.checkScript)(text, new core_1.Linter(registry), new core_1.Formatter(registry));
-        // function-case points at the name after `$`, invalid-argument at the arg
+        // function-case points at the name after `$`, invalid-argument at the argument
         strict_1.default.deepEqual(problems.map(({ rule, line, column }) => [rule, line, column]), [
             [core_1.Rule.unknownFunction, 2, 12],
             [core_1.Rule.functionCase, 2, 29],
             [core_1.Rule.invalidArgument, 2, 49],
         ]);
-        strict_1.default.match(problems[0].message, /Did you mean \$sendMessage\?/);
+        strict_1.default.match(problems[0].message, /did you mean \$sendMessage\?/);
         strict_1.default.deepEqual(edits.map((edit) => [text.slice(edit.start, edit.end), edit.text]), [["AUTHORID", "authorID"]]);
     });
-    (0, node_test_1.it)("fixes brackets, & checks events w/ the ones the Linter got", () => {
+    (0, node_test_1.it)("fixes brackets, and checks events with the ones the Linter got", () => {
         const text = 'module.exports = { type: "messageCreat", code: `$sendMessage[1;[x](y)]` }';
         const linter = new core_1.Linter(registry, {}, new Set(["messageCreate"]));
         const { problems } = (0, core_1.checkScript)(text, linter, new core_1.Formatter(registry));
@@ -77,6 +77,23 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             [core_1.Rule.unescapedBracket, fix(text.indexOf("](y)"))],
             [core_1.Rule.strayBracket, fix(text.lastIndexOf("]"))],
         ]);
+    });
+    (0, node_test_1.it)("parses each code once when the Linter and the Formatter have the same functions", () => {
+        const text = "module.exports = [{ code: `$authorID` }, { code: `$AUTHORID` }]";
+        const parse = core_1.Parser.parse;
+        const parses = (formatter) => {
+            let count = 0;
+            core_1.Parser.parse = (...args) => (count++, parse(...args));
+            try {
+                (0, core_1.checkScript)(text, new core_1.Linter(registry), formatter);
+            }
+            finally {
+                core_1.Parser.parse = parse;
+            }
+            return count;
+        };
+        strict_1.default.equal(parses(new core_1.Formatter(registry)), 2);
+        strict_1.default.equal(parses(new core_1.Formatter(new core_1.FunctionRegistry(registry.functions))), 4);
     });
     (0, node_test_1.it)("takes other keys", () => {
         const text = "module.exports = { setup: `$nope`, code: `$nope` }";

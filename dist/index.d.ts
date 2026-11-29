@@ -19,7 +19,7 @@ export declare class ForgeLint extends ForgeExtension {
     check(client: ForgeClient): IFileReport[];
     /** @returns A file's codes, read once. */
     private read;
-    /** @returns How many errors it found, 0 when it couldn't check. */
+    /** @returns How many errors it found, `null` when it couldn't check. */
     private report;
 }
 /** For editor autocomplete: `module.exports = defineConfig({ ... })`. */

@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fromMetadata = fromMetadata;
-/** @param source Who adds it, for example `ForgeScript`. */
+/** @param source Who adds it, e.g. `ForgeScript`. Rules about what ForgeScript's own functions do, e.g. `$break` outside a loop, need `ForgeScript`, case-sensitive. */
 function fromMetadata(data, source) {
     const args = data.args ?? [];
     return {
@@ -16,7 +16,7 @@ function fromMetadata(data, source) {
             type: arg.type,
             enum: arg.enum,
         })),
-        // FS turns it off w/o args
+        // forgescript turns it off without arguments
         unwrap: !!data.unwrap && args.length > 0,
         deprecated: !!data.deprecated,
         description: data.description ?? "",

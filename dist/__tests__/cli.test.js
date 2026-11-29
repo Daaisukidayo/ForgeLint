@@ -29,17 +29,17 @@ module.exports = {
 }
 `;
 (0, node_test_1.describe)("forgelint", () => {
-    (0, node_test_1.it)("checks the config's files & exits with 1 on errors", () => {
+    (0, node_test_1.it)("checks the config's files and exits with 1 on errors", () => {
         const run = forgelint([]);
         strict_1.default.equal(run.status, 1, run.stderr);
-        strict_1.default.match(run.stdout, /commands\/typos\.js\n\s+6:16\s+error\s+Unknown function \$sendMesage\. Did you mean \$sendMessage\?\s+unknown-function/);
-        strict_1.default.match(run.stdout, /11 errors, 2 warnings, 2 info/);
-        strict_1.default.match(run.stdout, /Unknown event guildMemberAd\. Did you mean guildMemberAdd\?/);
+        strict_1.default.match(run.stdout, /commands\/typos\.js\n\s+6:16\s+error\s+Unknown function with name \$sendMesage \(did you mean \$sendMessage\?\)\s+unknown-function/);
+        strict_1.default.match(run.stdout, /15 errors, 8 warnings, 2 info/);
+        strict_1.default.match(run.stdout, /Unknown event with name guildMemberAd \(did you mean guildMemberAdd\?\)/);
         strict_1.default.match(run.stdout, /Variable bonus is set but never read/);
-        strict_1.default.match(run.stdout, /Argument "number" of \$double must be a number, not "two"/);
+        strict_1.default.match(run.stdout, /Argument "number" of \$double must be a number \(got "two"\)/);
         strict_1.default.doesNotMatch(run.stdout, /ping\.js/);
     });
-    (0, node_test_1.it)("takes paths, & exits with 0 w/o errors", () => {
+    (0, node_test_1.it)("takes paths, and exits with 0 without errors", () => {
         const run = forgelint(["commands/ping.js", "commands/messy.js"]);
         strict_1.default.equal(run.status, 0, run.stdout + run.stderr);
         strict_1.default.match(run.stdout, /2 info/);
@@ -50,7 +50,7 @@ module.exports = {
         strict_1.default.deepEqual(typos.problems[0], {
             rule: "unknown-function",
             severity: "error",
-            message: "Unknown function $sendMesage. Did you mean $sendMessage?",
+            message: "Unknown function with name $sendMesage (did you mean $sendMessage?)",
             line: 6,
             column: 16,
         });
@@ -75,13 +75,13 @@ module.exports = {
         strict_1.default.equal(forgelint(["--fix-brackets"], root).status, 0);
         strict_1.default.equal((0, node_fs_1.readFileSync)((0, node_path_1.join)(root, "a.js"), "utf8"), "module.exports = { code: `$description[[Docs\\\\](url)]` }");
     });
-    (0, node_test_1.it)("init creates a config, & keeps it after", () => {
+    (0, node_test_1.it)("init creates a config, and keeps it after", () => {
         const root = (0, harness_1.folder)({});
         strict_1.default.equal(forgelint(["init"], root).status, 0);
         strict_1.default.ok((0, node_fs_1.existsSync)((0, node_path_1.join)(root, "forgelint.config.js")));
         strict_1.default.match(forgelint(["init"], root).stdout, /kept/);
     });
-    (0, node_test_1.it)("init writes export default in an ESM bot, & that config loads", () => {
+    (0, node_test_1.it)("init writes export default in an ESM bot, and that config loads", () => {
         const root = (0, harness_1.folder)({
             "package.json": `{ "type": "module" }`,
             "commands/a.js": "export default { code: `$pingms` }",
@@ -104,16 +104,16 @@ module.exports = {
         strict_1.default.match(forgelint(["init"], root).stdout, /kept {4}forgelint\.config\.cjs/);
     });
     (0, node_test_1.it)("finds the config in a folder above", () => {
-        strict_1.default.match(forgelint([], (0, node_path_1.join)(harness_1.EXAMPLE, "commands")).stdout, /11 errors, 2 warnings, 2 info/);
+        strict_1.default.match(forgelint([], (0, node_path_1.join)(harness_1.EXAMPLE, "commands")).stdout, /15 errors, 8 warnings, 2 info/);
     });
-    (0, node_test_1.it)("init takes flags before it & --config, & picks the export by extension", () => {
+    (0, node_test_1.it)("init takes flags before it and --config, and picks the export by extension", () => {
         const root = (0, harness_1.folder)({});
         strict_1.default.equal(forgelint(["--json", "init"], root).status, 0);
         strict_1.default.ok((0, node_fs_1.existsSync)((0, node_path_1.join)(root, "forgelint.config.js")));
         strict_1.default.equal(forgelint(["init", "--config", "lint.config.mjs"], root).status, 0);
         strict_1.default.match((0, node_fs_1.readFileSync)((0, node_path_1.join)(root, "lint.config.mjs"), "utf8"), /^export default config$/m);
     });
-    (0, node_test_1.it)("w/ --json, prints only JSON to stdout & notes to stderr", () => {
+    (0, node_test_1.it)("with --json, prints only JSON to stdout and notes to stderr", () => {
         const root = (0, harness_1.folder)({
             "forgelint.config.js": `module.exports = { extensions: ["forge.nope"] }`,
             "a.js": "module.exports = { code: `$ping` }",
@@ -131,10 +131,10 @@ module.exports = {
         const run = (0, node_child_process_1.spawnSync)(process.execPath, [CLI], { cwd: root, encoding: "utf8", timeout: 20_000 });
         strict_1.default.equal(run.status, 0, "killed by the timeout");
     });
-    (0, node_test_1.it)("refuses unknown options & a missing config", () => {
-        strict_1.default.match(forgelint(["--watch"]).stderr, /--watch is not an option/);
-        strict_1.default.match(forgelint(["--config", "nope.js"]).stderr, /There is no config file/);
-        strict_1.default.match(forgelint(["--config", "--json"]).stderr, /--config needs a file/);
+    (0, node_test_1.it)("refuses unknown options and a missing config", () => {
+        strict_1.default.match(forgelint(["--watch"]).stderr, /Unknown option with name --watch/);
+        strict_1.default.match(forgelint(["--config", "nope.js"]).stderr, /Config file .* does not exist/);
+        strict_1.default.match(forgelint(["--config", "--json"]).stderr, /Option --config is missing its file/);
     });
 });
 //# sourceMappingURL=cli.test.js.map

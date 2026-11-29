@@ -1,4 +1,5 @@
 import { FunctionRegistry } from "./FunctionRegistry";
+import { IParsed } from "./Parser";
 /** Replaces `start`..`end` with `text`. */
 export interface IEdit {
     start: number;
@@ -10,7 +11,7 @@ export interface IFormatOptions {
     /** Whether a real line break is here. Defaults to every `\n`. An escaped `\n` in a JavaScript string isn't one. */
     isLineBreak?: (index: number) => boolean;
     /**
-     * The indentation of the line the code starts on, for example the `code:` line.
+     * The indentation of the line the code starts on, e.g. the `code:` line.
      * @default ""
      */
     indent?: string;
@@ -32,7 +33,10 @@ export declare class Formatter {
     /** @param indent Spaces per level, or `"tab"`. Defaults to whatever the code uses, otherwise 4. */
     constructor(registry: FunctionRegistry, indent?: number | "tab" | undefined);
     format(code: string, options?: IFormatOptions): string;
-    /** @returns The edits, in code order. */
-    edits(code: string, options?: IFormatOptions): IEdit[];
+    /**
+     * @param parsed The code already parsed with these functions, to parse it once for the linter too.
+     * @returns The edits, in code order.
+     */
+    edits(code: string, options?: IFormatOptions, { calls, findings }?: IParsed): IEdit[];
 }
 //# sourceMappingURL=Formatter.d.ts.map

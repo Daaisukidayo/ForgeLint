@@ -32,10 +32,10 @@ const config = {
     // files and folders with your commands, events and custom functions
     include: ["."],
 
-    // folders with custom functions, like the \`functions\` option of ForgeClient. They must be compiled .js
+    // folders you pass to ForgeClient as \`functions\`. ForgeLint runs their .js files and reads the .ts ones in include
     // functions: "./functions",
 
-    // functions ForgeLint can't find in your files, for example ones whose names are built in code.
+    // functions ForgeLint can't find in your files, e.g. ones whose names are built in code.
     // They are never reported as unknown
     // known: ["$swordPrice"],
 
@@ -109,9 +109,10 @@ async function main(args: string[]) {
 
         if (arg === "--config" || arg.startsWith("--config=")) {
             option = arg === "--config" ? args[++i] : arg.slice("--config=".length)
-            if (!option || option.startsWith("--")) throw new Error("--config needs a file. See forgelint --help.")
+            if (!option || option.startsWith("--"))
+                throw new Error("Option --config is missing its file (see forgelint --help)")
         } else if (["--fix", "--fix-brackets", "--check", "--json"].includes(arg)) flags.add(arg)
-        else if (arg.startsWith("--")) throw new Error(`${arg} is not an option. See forgelint --help.`)
+        else if (arg.startsWith("--")) throw new Error(`Unknown option with name ${arg} (see forgelint --help)`)
         else positional.push(arg)
     }
 
@@ -120,15 +121,15 @@ async function main(args: string[]) {
     // resolved before the cwd changes
     const paths = positional.map((path) => resolve(path))
     const path = option ? resolve(option) : findConfig(process.cwd())
-    if (path && !existsSync(path)) throw new Error(`There is no config file at ${path}.`)
+    if (path && !existsSync(path)) throw new Error(`Config file ${path} does not exist`)
 
-    // like the bot started from its own dir, for relative paths in custom fns
+    // custom functions may use paths relative to the bot's folder
     const root = path ? dirname(path) : process.cwd()
     process.chdir(root)
 
     let config: IForgeLintConfig = {}
     if (path) {
-        // `import` instead of `require`. ESM loads on every Node 22 too. A CJS cfg comes as `default`
+        // `import` instead of `require`. ESM loads on every Node 22 too. A CommonJS config comes as `default`
         const imported = await import(pathToFileURL(path).href)
         const loaded = imported.default ?? imported
         config = loaded.default ?? loaded

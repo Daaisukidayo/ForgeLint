@@ -1,7 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.MATCHING = void 0;
 exports.scanScript = scanScript;
 const embedded_1 = require("./embedded");
+/** Keys that change whether a message needs the prefix. Commands with them aren't checked for duplicates. */
+exports.MATCHING = ["unprefixed", "prefixMode"];
 /** A `/` after these starts a regex, not a division. */
 const BEFORE_REGEX = new Set("return typeof case do else in of new delete void throw instanceof yield await".split(" "));
 const OPENERS = { "}": "{", ")": "(", "]": "[" };
@@ -253,7 +256,7 @@ function objectAt(source, tokens, index) {
     if (tokens[index]?.value !== "{")
         return { value: null, next: index };
     const { value: pairs, next } = listAt(tokens, index + 1, "}", (i) => {
-        // spreads, shorthands & methods aren't plain
+        // spreads, shorthands and methods aren't plain
         const key = keyOf(source, tokens[i]);
         if (key === null || tokens[i + 1]?.value !== ":")
             return { value: null, next: i };
@@ -297,7 +300,7 @@ function argAt(source, tokens, index) {
     if (tokens[index]?.value === "{") {
         const { value: keys, next } = objectAt(source, tokens, index);
         const name = keys?.get("name")?.text;
-        // FS's own default
+        // forgescript's own default
         const type = keys?.has("type") ? typeOf(keys.get("type")) : "Unknown";
         const flags = keys ? ["required", "rest", "condition"].map((key) => flagOf(keys, key)) : [null];
         if (!name || !type || flags.includes(null))
@@ -322,8 +325,11 @@ function argAt(source, tokens, index) {
     });
     return values ? { value: { method: chain.at(-1), values }, next } : { value: null, next: index };
 }
-/** @returns The function a just-closed object defines: `new NativeFunction({...})`, `new ForgeFunction({...})` or `{ name, params, code }`. */
-function definitionOf(source, tokens, frame) {
+/**
+ * @param functions Whether the file is in a custom functions folder.
+ * @returns The function a just-closed object defines: `new NativeFunction({...})`, `new ForgeFunction({...})`, `{ name, params, code }`, or `{ name, code }` in a custom functions folder.
+ */
+function definitionOf(source, tokens, frame, functions) {
     const keys = frame.keys;
     const name = textOf(source, tokens[keys.get("name") ?? -1]);
     if (name === null)
@@ -346,7 +352,9 @@ function definitionOf(source, tokens, frame) {
             deprecated: booleanAt(source, tokens, keys.get("deprecated")) === true,
         };
     }
-    if (frame.ctor !== "ForgeFunction" && !(keys.has("params") && keys.has("code")))
+    // without `params`, `{ name, code }` elsewhere may be any data, e.g. a language list
+    const plain = keys.has("code") && (keys.has("params") || functions);
+    if (frame.ctor !== "ForgeFunction" && !plain)
         return null;
     return {
         name,
@@ -354,6 +362,7 @@ function definitionOf(source, tokens, frame) {
         brackets,
         params: keys.has("params") ? arrayAt(tokens, keys.get("params"), (i) => paramAt(source, tokens, i)) : [],
         firstParamCondition: booleanAt(source, tokens, keys.get("firstParamCondition")) === true,
+        code: textOf(source, tokens[keys.get("code") ?? -1]),
     };
 }
 /** @returns A just-closed command's `type`. A slash command's, one with `data`, says how it registers and is no event. */
@@ -362,11 +371,29 @@ function eventOf(source, tokens, frame) {
     const name = frame.keys.has("data") ? null : textOf(source, token);
     return name === null ? undefined : { name, start: token.start + 1, end: token.end - 1 };
 }
+/** @returns A just-closed command's `name`, as `ILiteral` has it. */
+function nameOf(source, tokens, frame) {
+    const keys = frame.keys;
+    // a `...rest` may hold `unprefixed`, `aliases` or another name
+    if (frame.spread || exports.MATCHING.some((key) => keys.has(key)))
+        return undefined;
+    const token = tokens[keys.get("name") ?? -1];
+    const name = textOf(source, token);
+    const caseInsensitive = booleanAt(source, tokens, keys.get("nameCaseInsensitive"));
+    const aliases = keys.has("aliases")
+        ? arrayAt(tokens, keys.get("aliases"), (i) => ({ value: textOf(source, tokens[i]), next: i + 1 }))
+        : [];
+    // a nameless command runs on every message
+    if (!name || caseInsensitive === null || !aliases)
+        return undefined;
+    return { name, aliases, caseInsensitive, start: token.start + 1, end: token.end - 1 };
+}
 /**
  * Finds ForgeScript in a JavaScript or TypeScript file without running it.
- * @param keys Keys holding ForgeScript, for example `code`.
+ * @param keys Keys holding ForgeScript, e.g. `code`.
+ * @param functions Whether the file is in a custom functions folder: a `{ name, code }` without `params` defines a function there.
  */
-function scanScript(source, keys) {
+function scanScript(source, keys, functions = false) {
     const tokens = new Tokenizer(source).all();
     const literals = [];
     const definitions = [];
@@ -388,20 +415,35 @@ function scanScript(source, keys) {
             if (at === -1)
                 return;
             const [frame] = stack.splice(at);
-            const definition = frame.keys && definitionOf(source, tokens, frame);
+            const definition = frame.keys && definitionOf(source, tokens, frame, functions);
             if (definition)
                 definitions.push(definition);
+            // without `type` or `data` it's no command. It can be a custom function's code outside a functions folder, e.g. its TypeScript source
+            const unnamed = frame.keys &&
+                !frame.spread &&
+                frame.keys.has("name") &&
+                !frame.keys.has("type") &&
+                !frame.keys.has("data");
+            if (frame.code && (definition?.kind === "custom" || unnamed))
+                frame.code.custom = true;
             const event = frame.code && eventOf(source, tokens, frame);
-            if (event)
+            if (event) {
                 frame.code.event = event;
+                if (event.name === "messageCreate")
+                    frame.code.name = nameOf(source, tokens, frame);
+            }
             return;
         }
         const frame = stack.at(-1);
         const before = tokens[i - 1];
         const after = tokens[i + 1];
+        const keyStart = before?.type === "punct" && (before.value === "{" || before.value === ",");
+        // `...rest` may hold any key, a `type` too
+        if (frame?.keys && keyStart && token.type === "punct" && token.value === ".")
+            frame.spread = true;
         if (!frame?.keys || after?.type !== "punct" || after.value !== ":")
             return;
-        if (before?.type !== "punct" || (before.value !== "{" && before.value !== ","))
+        if (!keyStart)
             return;
         const key = keyOf(source, token);
         if (key === null)

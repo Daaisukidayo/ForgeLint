@@ -82,11 +82,11 @@ export function closest(name: string, names: Iterable<string>) {
 }
 
 /**
- * @param name For example the alias the code used. Defaults to its own name.
- * @returns For example `$sendMessage[channel ID;content?;return message ID?]`.
+ * @param name E.g. the alias the code used. Defaults to its own name.
+ * @returns E.g. `$sendMessage[channel ID;content?;return message ID?]`.
  */
 export function signature(fn: IFunctionInfo, name = fn.name) {
-    // args unknown, but it still takes some
+    // arguments unknown, but it still takes some
     if (fn.loose && fn.brackets !== undefined) return `${name}[...args]`
     if (fn.brackets === undefined || !fn.args.length) return name
 
@@ -94,5 +94,5 @@ export function signature(fn: IFunctionInfo, name = fn.name) {
     return `${name}[${args.join(";")}]`
 }
 
-/** @returns For example `1 argument` or `2 arguments`. */
+/** @returns E.g. `1 argument` or `2 arguments`. */
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`

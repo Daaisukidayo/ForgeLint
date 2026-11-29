@@ -2,12 +2,12 @@ import { FunctionRegistry } from "../structures/FunctionRegistry";
 import { ArgTypes } from "./convert";
 export declare const FORGESCRIPT = "@tryforge/forgescript";
 /**
- * Code that runs code with the caller's context, which can read the caller's variables.
+ * Code that runs code with the caller's context, or reads or sets the caller's variables itself.
  * Shortcut: it goes by ForgeScript's `ctx` naming, and a package calling it something else slips through. Widen it if one shows up.
  */
 export declare const CALLER: RegExp;
 /**
- * Looks up `node_modules` folders like `require` does.
+ * Looks up `node_modules` in the folder and in each folder above it.
  * @returns The package's folder, `null` if it's not installed or not a valid name.
  */
 export declare function findPackage(name: string, from: string): string | null;
@@ -20,7 +20,7 @@ export declare function extensionsOf(root: string): string[];
 /** @returns Whether a `.js` file in the folder runs code with the caller's context. */
 export declare const touchesCaller: (dir: string) => boolean;
 /**
- * Adds every `NativeFunction` in a folder, like `ForgeExtension.load` would, without starting the extension.
+ * Adds every `NativeFunction` in a folder without starting the extension.
  * @param argTypes The `ArgType` of the ForgeScript they're built with.
  * @param opaque Whether they may run code with the caller's variables, see `touchesCaller`.
  * @returns Why files failed to load.
@@ -34,7 +34,7 @@ export declare function loadNatives(dir: string, source: string, registry: Funct
  */
 export declare function loadEvents(dir: string, events: Set<string>): string[];
 /**
- * Adds custom functions like the `functions` option of `ForgeClient` does: a `.js` file exports one, an array or `ForgeFunction`s.
+ * Adds the custom functions in a folder: a `.js` file exports one, an array or `ForgeFunction`s.
  * They replace functions of the same name.
  * @returns Why files failed to load.
  * @throws If the folder doesn't exist.

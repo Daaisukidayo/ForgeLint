@@ -1,5 +1,5 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
-import { loadedFunctions, rulesOf } from "../../functions/loaded"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
+import { forgeVersion, loadedFunctions, rulesOf } from "../../functions/loaded"
 import { brief } from "../../functions/text"
 import { LintOutput } from "../../properties/output"
 import { Linter } from "../../structures/Linter"
@@ -11,12 +11,24 @@ export default new NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        Arg.requiredString("code", "The code to check"),
-        Arg.optionalEnum(LintOutput, "output", "The output format, json by default"),
+        {
+            name: "code",
+            description: "The code to check",
+            type: ArgType.String,
+            required: true,
+            rest: false,
+        },
+        {
+            name: "output",
+            description: "The output format, json by default",
+            type: ArgType.Enum,
+            enum: LintOutput,
+            rest: false,
+        },
     ],
     output: ArgType.Json,
     execute(ctx, [code, output]) {
-        const problems = new Linter(loadedFunctions(), rulesOf(ctx.client)).lint(code)
+        const problems = new Linter(loadedFunctions(), rulesOf(ctx.client), undefined, forgeVersion).lint(code)
 
         if (output === LintOutput.text) {
             return this.success(

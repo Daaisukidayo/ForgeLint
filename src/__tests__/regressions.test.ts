@@ -25,11 +25,11 @@ describe("fixed bugs", () => {
         assert.deepEqual(rulesIn("$c[$getUserVar]"), [Rule.unknownFunction])
     })
 
-    it("a ${...} isn't checked as a literal or counted as 1 arg", () => {
+    it("a ${...} isn't checked as a literal or counted as one argument", () => {
         assert.deepEqual(rulesIn(`$round[${HOLE}] $addField[${HOLE}]`), [])
     })
 
-    it("cfg lists can be 1 string", () => {
+    it("config lists can be one string", () => {
         const root = folder({
             "commands/a.js": "module.exports = { setup: `$runtime[x]`, code: `$nope` }",
         })
@@ -38,14 +38,14 @@ describe("fixed bugs", () => {
         assert.deepEqual(report.problems, [])
     })
 
-    it("only skips dist & co. at the top", () => {
+    it("only skips dist and the like at the top", () => {
         const root = folder({ "commands/docs/help.js": "", "docs/x.js": "" })
         const files = new Project({}, root).files().map((file) => relative(root, file).split(sep).join("/"))
 
         assert.deepEqual(files, ["commands/docs/help.js"])
     })
 
-    it("won't look outside node_modules for a pkg", () => {
+    it("won't look outside node_modules for a package", () => {
         const root = folder({ "commands/a.js": "" })
         const project = new Project({ extensions: ["../../evil"] }, root)
         project.check()
@@ -60,6 +60,6 @@ describe("fixed bugs", () => {
         })
 
         assert.equal(run.status, 1)
-        assert.match(run.stderr, /--config needs a file/)
+        assert.match(run.stderr, /Option --config is missing its file/)
     })
 })

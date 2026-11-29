@@ -1,6 +1,6 @@
 import { IFunctionInfo } from "../types"
 
-/** A function in an extension's `metadata/functions.json`, as ForgeScript's `generateMetadata` writes it. Only the parts ForgeLint reads. */
+/** A function in an extension's `metadata/functions.json`. Only the parts ForgeLint reads. */
 export interface IFunctionMetadata {
     name: string
     aliases?: string[]
@@ -18,7 +18,7 @@ export interface IFunctionMetadata {
     }>
 }
 
-/** @param source Who adds it, for example `ForgeScript`. */
+/** @param source Who adds it, e.g. `ForgeScript`. Rules about what ForgeScript's own functions do, e.g. `$break` outside a loop, need `ForgeScript`, case-sensitive. */
 export function fromMetadata(data: IFunctionMetadata, source: string): IFunctionInfo {
     const args = data.args ?? []
 
@@ -34,7 +34,7 @@ export function fromMetadata(data: IFunctionMetadata, source: string): IFunction
             type: arg.type,
             enum: arg.enum,
         })),
-        // FS turns it off w/o args
+        // forgescript turns it off without arguments
         unwrap: !!data.unwrap && args.length > 0,
         deprecated: !!data.deprecated,
         description: data.description ?? "",
