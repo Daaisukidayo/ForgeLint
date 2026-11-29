@@ -295,7 +295,7 @@ const harness_1 = require("./support/harness");
                 "Only the first operator counts, this == is compared as text (to combine conditions, use $and[a==b;c==d])",
             ],
             ["!true", "!", "! doesn't negate, the condition is never true (write value!=true instead of !value)"],
-            ["TRUE", "TRUE", 'Without an operator, only "true" is true ("TRUE" never is)'],
+            ["TRUE", "TRUE", 'A condition without an operator must be exactly "true" to pass (got "TRUE")'],
             ["abc>1", "abc", '> compares numbers, and "abc" isn\'t one (the condition is always false)'],
         ]) {
             const code = `$if[${condition};x]`;
@@ -316,7 +316,7 @@ const harness_1 = require("./support/harness");
             [__1.Rule.conditionSpaces, " "],
         ]);
         strict_1.default.equal(problems[0].severity, __1.Severity.warning);
-        strict_1.default.match((0, harness_1.lint)("$if[ true ;x]")[0].message, /^Only "true" is true, without spaces/);
+        strict_1.default.match((0, harness_1.lint)("$if[ true ;x]")[0].message, /must be exactly "true" to pass \(remove the spaces and line breaks around it\)$/);
     });
     (0, node_test_1.it)("skip what ForgeScript reads fine: numbers with spaces, escapes, functions, true and false", () => {
         for (const code of [
@@ -337,7 +337,7 @@ const harness_1 = require("./support/harness");
         for (const condition of ["", "  "]) {
             const [problem] = (0, harness_1.lint)(`$onlyIf[${condition};no]`);
             strict_1.default.equal(problem.rule, __1.Rule.invalidCondition);
-            strict_1.default.equal(problem.message, `Without an operator, only "true" is true (${JSON.stringify(condition)} never is)`);
+            strict_1.default.equal(problem.message, `A condition without an operator must be exactly "true" to pass (got ${JSON.stringify(condition)})`);
         }
         // the condition of $if is optional
         strict_1.default.deepEqual((0, harness_1.rulesIn)("$if[;x]"), []);

@@ -467,7 +467,7 @@ function edgeSpaces(side: IPiece[]): IPiece[][] {
 }
 
 /**
- * Only the first operator counts, `==` and `!=` compare the text as is, and without an operator only `true` is true.
+ * Only the first operator counts, `==` and `!=` compare the text as is, and without an operator a condition must be exactly `true` to pass.
  * @param required Whether the argument is required. Only then an empty condition is an `invalidCondition`.
  * @returns What's wrong with a condition: one `invalidCondition`, or else its `conditionSpaces`.
  */
@@ -525,7 +525,7 @@ function conditionProblems(code: string, field: IField, required: boolean): IFin
             return invalid(
                 field.start,
                 field.end,
-                `Without an operator, only "true" is true (${JSON.stringify(field.literal)} never is)`
+                `A condition without an operator must be exactly "true" to pass (got ${JSON.stringify(field.literal)})`
             )
         }
     } else {
@@ -569,7 +569,7 @@ function conditionProblems(code: string, field: IField, required: boolean): IFin
 
     const message =
         op === -1
-            ? 'Only "true" is true, without spaces or line breaks around it (remove them)'
+            ? 'A condition without an operator must be exactly "true" to pass (remove the spaces and line breaks around it)'
             : `${text} compares the text with the spaces and line breaks around it (remove them)`
 
     return (op === -1 ? [pieces] : [lhs, rhs]).flatMap(edgeSpaces).map((run) => ({

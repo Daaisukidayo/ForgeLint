@@ -405,7 +405,7 @@ describe("conditions", () => {
                 "Only the first operator counts, this == is compared as text (to combine conditions, use $and[a==b;c==d])",
             ],
             ["!true", "!", "! doesn't negate, the condition is never true (write value!=true instead of !value)"],
-            ["TRUE", "TRUE", 'Without an operator, only "true" is true ("TRUE" never is)'],
+            ["TRUE", "TRUE", 'A condition without an operator must be exactly "true" to pass (got "TRUE")'],
             ["abc>1", "abc", '> compares numbers, and "abc" isn\'t one (the condition is always false)'],
         ]) {
             const code = `$if[${condition};x]`
@@ -432,7 +432,10 @@ describe("conditions", () => {
             ]
         )
         assert.equal(problems[0].severity, Severity.warning)
-        assert.match(lint("$if[ true ;x]")[0].message, /^Only "true" is true, without spaces/)
+        assert.match(
+            lint("$if[ true ;x]")[0].message,
+            /must be exactly "true" to pass \(remove the spaces and line breaks around it\)$/
+        )
     })
 
     it("skip what ForgeScript reads fine: numbers with spaces, escapes, functions, true and false", () => {
@@ -457,7 +460,7 @@ describe("conditions", () => {
             assert.equal(problem.rule, Rule.invalidCondition)
             assert.equal(
                 problem.message,
-                `Without an operator, only "true" is true (${JSON.stringify(condition)} never is)`
+                `A condition without an operator must be exactly "true" to pass (got ${JSON.stringify(condition)})`
             )
         }
         // the condition of $if is optional
