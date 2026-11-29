@@ -537,6 +537,8 @@ describe("$break, $continue and $return", () => {
         assert.equal(misplaced("$arrayLoad[a;,;1]$arrayMap[a;e;$return[x]]"), 0)
         assert.equal(misplaced("$arrayLoad[a;,;1]$arrayMap[$return[a];e;x]"), 1)
         assert.equal(misplaced("$awaitMessage[1;m;$return[true];10s]"), 0)
+        // a filter rejects the message on anything else, the command goes on
+        assert.equal(misplaced("$awaitMessage[1;m;$break;10s]"), 0)
         assert.equal(misplaced("$awaitComponent[1;2;true;$return[x];10s]"), 1)
         // a rest argument
         assert.equal(misplaced("$function[a;$return[x]]"), 0)

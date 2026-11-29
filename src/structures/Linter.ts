@@ -339,15 +339,14 @@ const RETURNS = new Map([
     ["$arrayReduce", "code"],
     ["$arraySome", "code"],
     ["$transcript", "code"],
-    ["$awaitComponent", "filter"],
-    ["$awaitMessage", "filter"],
     ["$function", "code"],
     ["$loop", "code"],
 ])
 
 /**
  * Functions that end anything in one argument, by its name: `$try` runs its catch code, a local function returns it,
- * `$arrayAdvancedSort` reads only its value, the others drop it. Anything in another argument goes up, the catch code's too.
+ * `$arrayAdvancedSort` reads only its value, an await filter takes anything but `$return` as false, the others drop it.
+ * Anything in another argument goes up, the catch code's too.
  */
 const ENDS_ALL = new Map([
     ["$try", "code"],
@@ -358,6 +357,8 @@ const ENDS_ALL = new Map([
     ["$setInterval", "code"],
     ["$wsOn", "callback"],
     ["$wsSend", "callback"],
+    ["$awaitComponent", "filter"],
+    ["$awaitMessage", "filter"],
 ])
 
 /**
