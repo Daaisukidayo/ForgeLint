@@ -1,4 +1,4 @@
-// two commands with one name, & a message after $stop
+// The message after $stop is unreachable
 module.exports = [
     {
         name: "ban",
@@ -10,10 +10,5 @@ module.exports = [
             ]
             Banned
         `,
-    },
-    {
-        name: "ban",
-        type: "messageCreate",
-        code: `Banned again`,
     },
 ]

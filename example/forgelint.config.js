@@ -1,15 +1,15 @@
-// a bot imports "forge.lint", the example lives inside the package
+// In a separate project, import the configuration type from forge.lint
 /** @type {import("../src").IForgeLintConfig} */
 const config = {
     include: ["commands", "functions"],
 
-    // custom functions, as in ForgeClient's `functions`
+    // Load custom functions from the same directory as ForgeClient
     functions: "./functions",
 
-    // your own NativeFunctions, compiled .js: their args get checked too
+    // Load native functions to validate their arguments
     natives: "./natives",
 
-    // ForgeLint can't find these in the files, e.g. their names are built in code
+    // Register functions generated at runtime
     known: ["$dailyReward"],
 }
 

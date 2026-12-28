@@ -12,7 +12,7 @@ const forgelint = (args: string[], cwd = EXAMPLE) =>
     spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } })
 
 /** `example/commands/messy.js`, formatted. */
-const TIDY = `// works, but npx forgelint --fix tidies it
+const TIDY = `// Run npx forgelint --fix to format this command
 module.exports = {
     name: "dice",
     type: "messageCreate",
@@ -28,30 +28,42 @@ module.exports = {
 }
 `
 
-describe("forgelint", () => {
-    it("checks the config's files and exits with 1 on errors", () => {
+describe("ForgeLint CLI", () => {
+    it("lists supported flags and commands without checking files", () => {
+        for (const flag of ["-h", "--help"]) {
+            const run = forgelint([flag])
+            assert.equal(run.status, 0)
+            for (const option of ["init", "--fix", "--fix-brackets", "--check", "--json", "--config", "--help"]) {
+                assert.ok(run.stdout.includes(option))
+            }
+        }
+    })
+
+    it("checks configured paths and exits with status 1 on errors", () => {
         const run = forgelint([])
 
         assert.equal(run.status, 1, run.stderr)
+        assert.match(run.stdout, /13 code blocks in 11 files, \d+ registered functions/)
+        assert.match(run.stdout, /Run forgelint --fix to correct function name casing/)
         assert.match(
             run.stdout,
             /commands\/typos\.js\n\s+6:16\s+error\s+Unknown function with name \$sendMesage \(did you mean \$sendMessage\?\)\s+unknown-function/
         )
-        assert.match(run.stdout, /15 errors, 8 warnings, 2 info/)
+        assert.match(run.stdout, /15 errors, 6 warnings, 2 info/)
         assert.match(run.stdout, /Unknown event with name guildMemberAd \(did you mean guildMemberAdd\?\)/)
-        assert.match(run.stdout, /Variable bonus is set but never read/)
+        assert.match(run.stdout, /Variable bonus is declared but never used/)
         assert.match(run.stdout, /Argument "number" of \$double must be a number \(got "two"\)/)
         assert.doesNotMatch(run.stdout, /ping\.js/)
     })
 
-    it("takes paths, and exits with 0 without errors", () => {
+    it("checks explicit paths and exits successfully without errors", () => {
         const run = forgelint(["commands/ping.js", "commands/messy.js"])
 
         assert.equal(run.status, 0, run.stdout + run.stderr)
         assert.match(run.stdout, /2 info/)
     })
 
-    it("prints JSON", () => {
+    it("prints structured problems with --json", () => {
         const files = JSON.parse(forgelint(["--json"]).stdout)
         const typos = files.find((file: { file: string }) => file.file === "commands/typos.js")
 
@@ -64,7 +76,7 @@ describe("forgelint", () => {
         })
     })
 
-    it("--check fails on unformatted files, --fix formats them", () => {
+    it("fails --check until --fix formats the file", () => {
         const root = folder({})
         cpSync(EXAMPLE, root, { recursive: true })
 
@@ -80,7 +92,7 @@ describe("forgelint", () => {
         assert.equal(forgelint(["commands/messy.js", "--check"], root).status, 0)
     })
 
-    it("--fix-brackets escapes a ] that closes a function too early, --fix leaves it", () => {
+    it("escapes premature closing brackets only with --fix-brackets", () => {
         const file = "module.exports = { code: `$description[[Docs](url)]` }"
         const root = folder({ "a.js": file })
 
@@ -94,15 +106,56 @@ describe("forgelint", () => {
         )
     })
 
-    it("init creates a config, and keeps it after", () => {
+    it("completes a single backslash before a misplaced bracket", () => {
+        for (const quote of ['"', "`"]) {
+            const root = folder({ "a.js": `module.exports = { code: ${quote}$description[[Docs\\](url)]${quote} }` })
+
+            assert.equal(forgelint(["--fix-brackets"], root).status, 0)
+            assert.equal(
+                readFileSync(join(root, "a.js"), "utf8"),
+                `module.exports = { code: ${quote}$description[[Docs\\\\](url)]${quote} }`
+            )
+        }
+    })
+
+    it("preserves encoded brackets and fixes literal brackets after a Unicode escape", () => {
+        const file = 'module.exports = { code: "\\u{1F44D} \\x5D $description[[Docs](url)] $PING" }'
+        const root = folder({ "a.js": file })
+        const expected = file.replace("Docs]", "Docs\\\\]").replace("$PING", "$ping")
+
+        for (let pass = 0; pass < 2; pass++) {
+            const run = forgelint(["--fix-brackets", "--json"], root)
+            const [report] = JSON.parse(run.stdout)
+            assert.deepEqual(
+                report.problems.map((p: { rule: string }) => p.rule),
+                ["stray-bracket"]
+            )
+            assert.equal(readFileSync(join(root, "a.js"), "utf8"), expected)
+        }
+    })
+
+    it("keeps count separators intact when fixing other brackets", () => {
+        const file = 'module.exports = { code: "$@[a]b]ping $@[[]ping $@[]]ping $description[[Docs](url)]" }'
+        const root = folder({ "a.js": file })
+        const expected = file.replace("Docs]", "Docs\\\\]")
+
+        for (let pass = 0; pass < 2; pass++) {
+            const run = forgelint(["--fix-brackets", "--json"], root)
+            assert.equal(run.status, 0)
+            assert.deepEqual(JSON.parse(run.stdout), [])
+            assert.equal(readFileSync(join(root, "a.js"), "utf8"), expected)
+        }
+    })
+
+    it("creates a configuration file without overwriting an existing one", () => {
         const root = folder({})
 
         assert.equal(forgelint(["init"], root).status, 0)
         assert.ok(existsSync(join(root, "forgelint.config.js")))
-        assert.match(forgelint(["init"], root).stdout, /kept/)
+        assert.match(forgelint(["init"], root).stdout, /already exists/)
     })
 
-    it("init writes export default in an ESM bot, and that config loads", () => {
+    it("creates and loads an ES module configuration", () => {
         const root = folder({
             "package.json": `{ "type": "module" }`,
             "commands/a.js": "export default { code: `$pingms` }",
@@ -114,26 +167,26 @@ describe("forgelint", () => {
         assert.doesNotMatch(config, /module\.exports/)
         assert.equal(forgelint([], root).status, 0)
 
-        // glued-name is a warning by default: failing means the rules got read
+        // A nonzero exit confirms that the configuration overrode the default warning
         writeFileSync(join(root, "forgelint.config.js"), `export default { rules: { "glued-name": "error" } }`)
         assert.equal(forgelint([], root).status, 1)
     })
 
-    it("finds forgelint.config.cjs", () => {
+    it("discovers a CommonJS configuration", () => {
         const root = folder({
             "forgelint.config.cjs": `module.exports = { rules: { "glued-name": "error" } }`,
             "commands/a.js": "module.exports = { code: `$pingms` }",
         })
 
         assert.equal(forgelint([], root).status, 1)
-        assert.match(forgelint(["init"], root).stdout, /kept {4}forgelint\.config\.cjs/)
+        assert.match(forgelint(["init"], root).stdout, /forgelint\.config\.cjs already exists/)
     })
 
-    it("finds the config in a folder above", () => {
-        assert.match(forgelint([], join(EXAMPLE, "commands")).stdout, /15 errors, 8 warnings, 2 info/)
+    it("finds the configuration in a parent directory", () => {
+        assert.match(forgelint([], join(EXAMPLE, "commands")).stdout, /15 errors, 6 warnings, 2 info/)
     })
 
-    it("init takes flags before it and --config, and picks the export by extension", () => {
+    it("accepts flags before init and selects the export syntax by file extension", () => {
         const root = folder({})
 
         assert.equal(forgelint(["--json", "init"], root).status, 0)
@@ -143,7 +196,7 @@ describe("forgelint", () => {
         assert.match(readFileSync(join(root, "lint.config.mjs"), "utf8"), /^export default config$/m)
     })
 
-    it("with --json, prints only JSON to stdout and notes to stderr", () => {
+    it("keeps stdout valid JSON and sends loading warnings to stderr", () => {
         const root = folder({
             "forgelint.config.js": `module.exports = { extensions: ["forge.nope"] }`,
             "a.js": "module.exports = { code: `$ping` }",
@@ -151,10 +204,10 @@ describe("forgelint", () => {
         const run = forgelint(["--json"], root)
 
         assert.deepEqual(JSON.parse(run.stdout), [])
-        assert.match(run.stderr, /forge\.nope isn't installed/)
+        assert.match(run.stderr, /forge\.nope is not installed/)
     })
 
-    it("exits even when a loaded file keeps the process alive", () => {
+    it("exits after flushing output even when a loaded module starts a timer", () => {
         const root = folder({
             "forgelint.config.js": `module.exports = { functions: "./functions" }`,
             "functions/tick.js": `setInterval(() => {}, 1000)\nmodule.exports = { name: "tick", code: "" }`,
@@ -165,9 +218,9 @@ describe("forgelint", () => {
         assert.equal(run.status, 0, "killed by the timeout")
     })
 
-    it("refuses unknown options and a missing config", () => {
-        assert.match(forgelint(["--watch"]).stderr, /Unknown option with name --watch/)
-        assert.match(forgelint(["--config", "nope.js"]).stderr, /Config file .* does not exist/)
-        assert.match(forgelint(["--config", "--json"]).stderr, /Option --config is missing its file/)
+    it("rejects unknown options and missing configuration files", () => {
+        assert.match(forgelint(["--watch"]).stderr, /Unknown option --watch/)
+        assert.match(forgelint(["--config", "nope.js"]).stderr, /Configuration file .* does not exist$/m)
+        assert.match(forgelint(["--config", "--json"]).stderr, /Option --config requires a file path/)
     })
 })

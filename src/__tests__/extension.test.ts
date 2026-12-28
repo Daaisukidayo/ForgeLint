@@ -1,17 +1,14 @@
 import assert from "node:assert/strict"
-import { relative } from "node:path"
+import { join, relative, sep } from "node:path"
 import { after, describe, it } from "node:test"
 import { Compiler, ForgeClient, Interpreter, Logger } from "@tryforge/forgescript"
 import { ForgeLint, Rule } from ".."
 import { folder } from "./support/harness"
 
-// discord.js grabs it as the default token, and we never log in for real
+// Prevent discord.js from using a token from the environment
 delete process.env.DISCORD_TOKEN
 
-/**
- * A client with the extension. Each new one makes ForgeScript load its native functions again and list them all as overridden,
- * which is muted, like in the harness of ForgeClass. It listens to `messageCreate`, the commands' event, for ForgeScript not to warn.
- */
+/** Creates a test client and suppresses duplicate native registration warnings. */
 function clientOf(extension: ForgeLint) {
     const warn = Logger.warn
     Logger.warn = (...args: unknown[]) => {
@@ -30,12 +27,12 @@ const client = clientOf(lint)
 
 after(() => client.destroy())
 
-/** Runs code like a command would, minus Discord. */
+/** Runs code through the interpreter without connecting to Discord. */
 const run = (code: string) =>
     Interpreter.run({ client, data: Compiler.compile(code), obj: {} as never, command: null, doNotSend: true })
 
-describe("ForgeLint as an extension", () => {
-    it("checks the client's commands and custom functions, with its rules", () => {
+describe("ForgeLint extension", () => {
+    it("applies configured rules to commands and custom functions", () => {
         client.commands.add({ name: "x", type: "messageCreate", code: "$sendMesage[hi] $AUTHORID" })
         client.functions.add({ name: "greetUser", params: ["name"], code: "Hi $get" })
 
@@ -48,12 +45,12 @@ describe("ForgeLint as an extension", () => {
         )
     })
 
-    it("puts problems on the lines of the command's file", () => {
+    it("maps problems to the command source file", () => {
         const root = folder({
             "ping.js":
                 "module.exports = {\n    name: 'ping',\n    type: 'messageCreate',\n    code: `\n        $pnig\n    `,\n}\n",
         })
-        // only loaded commands know their file
+        // Only commands loaded from disk provide a source path
         client.commands.load(relative(process.cwd(), root))
 
         const report = lint.check(client).find((candidate) => candidate.file.endsWith("ping.js"))!
@@ -63,66 +60,88 @@ describe("ForgeLint as an extension", () => {
         )
     })
 
-    it("finds a command with ${...} in its file and warns on the ${ instead of what it made", () => {
+    it("matches identical command bodies to separate literals on every check", () => {
         const root = folder({
-            "hole.js":
-                "const x = 'abc'\nmodule.exports = {\n    name: 'hole',\n    type: 'messageCreate',\n    code: `${x} $pnig ${'$nope'}`,\n}\n",
+            "twins.js": [
+                "module.exports = [",
+                "    { name: 'first', type: 'messageCreate', code: '$pnig' },",
+                "    { name: 'second', type: 'messageCreate', code: '$pnig' },",
+                "]",
+            ].join("\n"),
         })
         client.commands.load(relative(process.cwd(), root))
 
-        const report = lint.check(client).find((candidate) => candidate.file.endsWith("hole.js"))!
-        assert.deepEqual(
-            report.problems.map((problem) => [problem.rule, problem.line, problem.column]),
-            [
-                [Rule.unknownFunction, 5, 17],
-                [Rule.interpolatedCode, 5, 23],
-            ]
-        )
+        for (let i = 0; i < 2; i++) {
+            const report = lint.check(client).find((candidate) => candidate.file.endsWith("twins.js"))!
+            assert.equal(report.codes, 2)
+            assert.deepEqual(
+                report.problems.map((problem) => problem.line),
+                [2, 3]
+            )
+        }
     })
 
-    it("gives a literal that matches exactly to its own command before ${...} literals", () => {
-        const text =
-            "const body = '$pnig'\nmodule.exports = [\n    { name: 'holeA', type: 'messageCreate', code: `${body}` },\n    { name: 'holeB', type: 'messageCreate', code: '$pnig' },\n]\n"
-        const root = folder({ "holes.js": text })
+    it("maps decoded commands back to JavaScript escapes", () => {
+        const source = 'module.exports = { name: "encoded", type: "messageCreate", code: "\\u{1F44D} \\x24pnig \\x5D" }'
+        const root = folder({ "encoded.js": source })
         client.commands.load(relative(process.cwd(), root))
 
-        const lines = text.split("\n")
-        const report = lint.check(client).find((candidate) => candidate.file.endsWith("holes.js"))!
+        const report = lint.check(client).find((candidate) => candidate.file.endsWith("encoded.js"))!
         assert.deepEqual(
-            report.problems.map((problem) => [problem.line, problem.column]),
+            report.problems.map(({ rule, start, end, fix }) => [rule, source.slice(start, end), fix]),
             [
-                [3, lines[2].indexOf("${") + 1],
-                [4, lines[3].indexOf("$pnig") + 1],
+                [Rule.unknownFunction, "\\x24pnig", undefined],
+                [Rule.strayBracket, "\\x5D", undefined],
             ]
         )
     })
 
-    it("knows which variables the client's custom functions read", () => {
+    it("reports dynamically generated code under the command label and source path", () => {
+        const root = folder({
+            "built.js":
+                "const x = 'abc'\nconst make = () => '$pnig'\nmodule.exports = [\n    { name: 'hole', type: 'messageCreate', code: `${x} $pnig` },\n    { name: 'made', type: 'messageCreate', code: make() },\n]\n",
+        })
+        client.commands.load(relative(process.cwd(), root))
+
+        const reports = lint.check(client)
+        const file = relative(process.cwd(), join(root, "built.js")).split(sep).join("/")
+        for (const label of [`messageCreate command hole (${file})`, `messageCreate command made (${file})`]) {
+            const report = reports.find((candidate) => candidate.file === label)!
+            assert.deepEqual(
+                report.problems.map((problem) => problem.rule),
+                [Rule.unknownFunction],
+                label
+            )
+        }
+    })
+
+    it("distinguishes unnamed commands from different files", () => {
+        const command = "const x = 'abc'\nmodule.exports = { type: 'messageUpdate', code: `${x} $pnig` }\n"
+        const root = folder({ "a.js": command, "b.js": command })
+        client.commands.load(relative(process.cwd(), root))
+
+        const reports = lint.check(client).filter((report) => report.file.startsWith("messageUpdate command"))
+        assert.deepEqual(
+            reports.map((report) => [report.file.replace(/\(.*\//, "("), report.codes]),
+            [
+                ["messageUpdate command (a.js)", 1],
+                ["messageUpdate command (b.js)", 1],
+            ]
+        )
+    })
+
+    it("tracks variable reads in registered custom functions", () => {
         client.functions.add({ name: "readCoins", code: "$get[coins]" })
         client.commands.add({ name: "pay", type: "messageCreate", code: "$let[coins;1] $let[gems;1] $readCoins" })
 
         const report = lint.check(client).find((candidate) => candidate.file === "messageCreate command pay")!
         assert.deepEqual(
             report.problems.map((problem) => problem.message),
-            ["Variable gems is set but never read"]
+            ["Variable gems is declared but never used"]
         )
     })
 
-    it("finds a command whose unprefixed comes from a spread", () => {
-        const root = folder({
-            "spread.js":
-                "const shared = { unprefixed: true }\nmodule.exports = { name: 'spread', type: 'messageCreate', ...shared, code: `$pnig` }\n",
-        })
-        client.commands.load(relative(process.cwd(), root))
-
-        const report = lint.check(client).find((candidate) => candidate.file.endsWith("spread.js"))!
-        assert.deepEqual(
-            report.problems.map((problem) => problem.line),
-            [2]
-        )
-    })
-
-    it("knows which loaded functions are ForgeScript's own", () => {
+    it("identifies built-in ForgeScript functions", () => {
         client.commands.add({ name: "flow", type: "messageCreate", code: "$break $!if[true;x] $scope[$else[y]]" })
 
         const report = lint.check(client).find((candidate) => candidate.file === "messageCreate command flow")!
@@ -132,20 +151,14 @@ describe("ForgeLint as an extension", () => {
         )
     })
 
-    it("warns about messageCreate commands with one name", () => {
-        client.commands.add(
-            { name: "twin", type: "messageCreate", code: "a" },
-            { name: "twin", type: "messageCreate", code: "b" }
-        )
+    it("respects directives that disable event validation", () => {
+        client.commands.add({ name: "meant", type: "messageCreat" as never, code: "$c[forgelint-disable]" })
 
-        const report = lint.check(client).find((candidate) => candidate.file === "messageCreate command twin")!
-        assert.deepEqual(
-            report.problems.map((problem) => problem.message),
-            Array(2).fill("Another messageCreate command answers to twin too (a message runs all of them)")
-        )
+        const report = lint.check(client).find((candidate) => candidate.file.endsWith(" meant"))!
+        assert.deepEqual(report.problems, [])
     })
 
-    it("adds $lintCode, $formatCode and $isCodeValid", async () => {
+    it("registers $lintCode, $formatCode and $isCodeValid", async () => {
         assert.equal(
             await run("$lintCode[\\$sendMesage;text]"),
             "1:1 error Unknown function with name $sendMesage (did you mean $sendMessage?) (unknown-function)"
@@ -163,7 +176,29 @@ describe("ForgeLint as an extension", () => {
         assert.equal(await run("$formatCode[\\$AUTHORID]"), "$authorID")
     })
 
-    it("rejects an indent of $formatCode that isn't a positive whole number", async () => {
+    it("uses default rules when another client has no ForgeLint extension", async () => {
+        const other = new ForgeClient({ intents: [], events: ["messageCreate"] })
+        try {
+            const result = await Interpreter.run({
+                client: other,
+                data: Compiler.compile("$lintCode[\\$AUTHORID]"),
+                obj: {} as never,
+                command: null,
+                doNotSend: true,
+            })
+            assert.equal(JSON.parse(result!)[0].rule, Rule.functionCase)
+            assert.equal(await run("$lintCode[\\$AUTHORID]"), "[]")
+        } finally {
+            await other.destroy()
+        }
+    })
+
+    it("accepts inline code through $escapeCode and $esc", async () => {
+        assert.equal(await run("$isCodeValid[$escapeCode[$pnig]]"), "false")
+        assert.equal(await run("$isCodeValid[$esc[$ping]]"), "true")
+    })
+
+    it("requires a positive integer for the $formatCode indentation level", async () => {
         const errors: string[] = []
         const error = Logger.error
         Logger.error = (...args: unknown[]) => errors.push(args.map(String).join(" "))
@@ -184,12 +219,12 @@ describe("ForgeLint as an extension", () => {
             Logger.error = error
         }
 
-        // forgescript versions wrap it in different markdown
+        // ForgeScript versions use different Markdown wrappers
         assert.equal(errors.length, 2)
         for (const line of errors) assert.match(line, /argument\W+indent\W+is not of type/)
     })
 
-    it("checks the code right before the bot logs in", async () => {
+    it("runs automatic checks immediately before login", async () => {
         const other = clientOf(new ForgeLint())
         other.commands.add({ name: "y", type: "messageCreate", code: "$fooBar" })
         Object.assign(other, { token: null })
@@ -199,7 +234,7 @@ describe("ForgeLint as an extension", () => {
         console.log = (line: string) => lines.push(line)
 
         try {
-            // fails, there's no token
+            // Login fails without a token
             await other.login().catch(() => null)
         } finally {
             console.log = log
@@ -209,7 +244,7 @@ describe("ForgeLint as an extension", () => {
         assert.ok(lines.some((line) => /Unknown function with name \$fooBar/.test(line)))
     })
 
-    it("won't log in with stopOnError when the code has errors, warnings don't count", async () => {
+    it("blocks login on errors and allows warnings with stopOnError enabled", async () => {
         const make = (code: string) => {
             const other = clientOf(new ForgeLint({ stopOnError: true }))
             other.commands.add({ name: "z", type: "messageCreate", code })
@@ -217,17 +252,14 @@ describe("ForgeLint as an extension", () => {
             return other
         }
         const broken = make("$fooBar")
-        // a glued name is only a warning: this one gets to the real login, which fails without a token
+        // Warnings allow the client to reach login, which fails without a token
         const warned = make("$pingms")
 
         const log = console.log
         console.log = () => {}
 
         try {
-            await assert.rejects(
-                broken.login(),
-                /ForgeLint \| Found 1 error \(stopOnError is true, the bot won't log in\)/
-            )
+            await assert.rejects(broken.login(), /\[ForgeLint\] Login blocked due to 1 linting error$/)
             await assert.rejects(warned.login(), (error: Error) => !/ForgeLint/.test(error.message))
         } finally {
             console.log = log
@@ -236,7 +268,7 @@ describe("ForgeLint as an extension", () => {
         }
     })
 
-    it("won't log in with stopOnError when the check itself fails", async () => {
+    it("blocks login if linting fails with stopOnError enabled", async () => {
         const extension = new ForgeLint({ stopOnError: true })
         const other = clientOf(extension)
         extension.check = () => {
@@ -246,14 +278,14 @@ describe("ForgeLint as an extension", () => {
         Logger.error = () => {}
 
         try {
-            await assert.rejects(other.login(), /ForgeLint \| Could not check the code \(stopOnError is true/)
+            await assert.rejects(other.login(), /\[ForgeLint\] Login blocked because linting failed$/)
         } finally {
             Logger.error = error
             await other.destroy()
         }
     })
 
-    it("warns that checks are disabled with check off", () => {
+    it("warns when automatic linting is disabled", () => {
         const warn = Logger.warn
         const warnings: string[] = []
         Logger.warn = (...args: unknown[]) => warnings.push(args.join(" "))
@@ -266,12 +298,12 @@ describe("ForgeLint as an extension", () => {
             Logger.warn = warn
         }
 
-        assert.deepEqual(warnings, Array(2).fill("ForgeLint | Checks are disabled (check is false)"))
+        assert.deepEqual(warnings, Array(2).fill("[ForgeLint] Automatic linting is disabled"))
     })
 
-    it("checks commands' events against what their manager listens to", async () => {
+    it("validates each event against its command manager", async () => {
         const other = clientOf(new ForgeLint({ check: false }))
-        // forgescript warns it isn't listening to it
+        // Suppress the ForgeScript warning for the intentionally unknown event
         const log = console.log
         console.log = () => {}
 

@@ -1,12 +1,19 @@
-import { ArgType, IArg, IForgeFunction, IForgeFunctionParam, INativeFunction } from "@tryforge/forgescript"
-import { IFunctionArg, IFunctionInfo } from "../types"
+import {
+    ArgType,
+    type IArg,
+    type IForgeFunction,
+    type IForgeFunctionParam,
+    type INativeFunction,
+} from "@tryforge/forgescript"
+import { FunctionRegistry } from "../structures/FunctionRegistry"
+import type { IFunctionArg, IFunctionInfo } from "../types"
 import { fromMetadata } from "./metadata"
-import { IArgCall, IParam } from "./script"
+import type { IArgCall, IDefinition, IParam } from "./scanScript"
 
-/** `ArgType` names by number. */
+/** A mapping from numeric ForgeScript argument types to their names. */
 export type ArgTypes = Record<number, string>
 
-/** @param type An `ArgType`, or its name. */
+/** Resolves numeric and string argument types. */
 const typeName = (type: unknown, argTypes: ArgTypes) =>
     (typeof type === "number" ? argTypes[type] : typeof type === "string" ? type : undefined) ?? "String"
 
@@ -16,34 +23,37 @@ const fromArg = (arg: IArg, argTypes: ArgTypes): IFunctionArg => ({
     rest: !!arg.rest,
     condition: !!arg.condition,
     type: typeName(arg.type, argTypes),
-    // forgescript looks values up by key
+    // ForgeScript resolves enum values by key
     enum: arg.enum ? Object.keys(arg.enum).filter((key) => arg.enum![key] !== undefined) : undefined,
 })
 
 /**
- * Runs an `Arg.requiredString(...)` read from a file with the bot's ForgeScript `Arg`, for default names and types to match.
- * @returns `null` if `Arg` has no such helper or it throws.
+ * Evaluates a recognized argument helper with the project's ForgeScript implementation.
+ * @returns The normalized argument, or `null` if the helper is unavailable or fails.
  */
-export function fromArgCall(call: IArgCall, Arg: Record<string, unknown>, argTypes: ArgTypes): IFunctionArg | null {
+function fromArgCall(call: IArgCall, Arg: Record<string, unknown>, argTypes: ArgTypes): IFunctionArg | null {
     const helper = Arg[call.method]
     if (typeof helper !== "function") return null
 
     try {
-        // an enum it got is `undefined` here: its values just aren't checked
+        // Skip enum validation when the helper arguments cannot be resolved
         return fromArg(helper.apply(Arg, call.values), argTypes)
     } catch {
         return null
     }
 }
 
-/** @param argTypes The `ArgType` of the ForgeScript it's built with. Defaults to ForgeLint's. */
+/**
+ * Converts a native function definition into a registry entry.
+ * @param argTypes The argument types of the ForgeScript version used by the provider.
+ */
 export function fromNative(data: INativeFunction<IArg[]>, source: string, argTypes: ArgTypes = ArgType): IFunctionInfo {
     return fromMetadata({ ...data, args: data.args?.map((arg) => fromArg(arg, argTypes)) }, source)
 }
 
 /**
- * A custom function.
- * @param argTypes The `ArgType` of the ForgeScript it's for. Defaults to ForgeLint's.
+ * Converts a custom function and its parameters into a registry entry.
+ * @param argTypes The argument types of the ForgeScript version used by the provider.
  */
 export function fromCustom(
     data: Pick<IForgeFunction, "name" | "brackets" | "firstParamCondition"> & {
@@ -76,8 +86,47 @@ export function fromCustom(
         deprecated: false,
         description: "Custom function",
         source,
-        // it gets a copy of the caller's variables
+        // Custom functions inherit a copy of the caller's variables
         opaque: true,
         code: typeof data.code === "string" ? data.code : undefined,
     }
+}
+
+/** Argument helpers from the project's installed version of ForgeScript. */
+export interface IForgeArguments {
+    Arg: Record<string, unknown>
+    ArgType: ArgTypes
+}
+
+/** Registers a name without a signature when the arguments cannot be resolved. */
+export function fromDefinition(definition: IDefinition, source: string, forge: IForgeArguments): IFunctionInfo {
+    const { name, kind, brackets, params, firstParamCondition, code } = definition
+
+    if (kind === "native") {
+        const aliases = definition.aliases ?? []
+        const args = definition.args?.map((arg) => ("method" in arg ? fromArgCall(arg, forge.Arg, forge.ArgType) : arg))
+        if (brackets === null || !args || !args.every((arg) => arg !== null)) {
+            return { ...FunctionRegistry.loose(name, source, brackets === null ? false : brackets), aliases }
+        }
+
+        return {
+            name,
+            aliases,
+            brackets,
+            args,
+            // ForgeScript disables argument unwrapping for functions without arguments
+            unwrap: !!definition.unwrap && args.length > 0,
+            deprecated: !!definition.deprecated,
+            description: "",
+            source,
+        }
+    }
+
+    if (params === null || brackets === null) return FunctionRegistry.loose(name, source, brackets ?? false)
+
+    return fromCustom(
+        { name, params, brackets: brackets ?? undefined, firstParamCondition, code },
+        source,
+        forge.ArgType
+    )
 }

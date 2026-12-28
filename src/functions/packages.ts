@@ -1,24 +1,21 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { FunctionRegistry } from "../structures/FunctionRegistry"
-import { ArgTypes, fromCustom, fromNative } from "./convert"
+import { type ArgTypes, fromCustom, fromNative } from "./convert"
 
 export const FORGESCRIPT = "@tryforge/forgescript"
 
 /** A file that may export a `NativeFunction`. */
 const NATIVE = /\bNativeFunction\s*\(\s*\{/
 
-/** A file that may export an event handler, e.g. `new TimerEventHandler({`. */
+/** A file that may export an event handler, e.g. `new DiscordEventHandler({`. */
 const EVENT = /EventHandler\s*\(\s*\{/
 
-/**
- * Code that runs code with the caller's context, or reads or sets the caller's variables itself.
- * Shortcut: it goes by ForgeScript's `ctx` naming, and a package calling it something else slips through. Widen it if one shows up.
- */
+/** Detects access to the calling context in modules that use the conventional `ctx` parameter name. */
 export const CALLER =
     /\bctx\.clone(?:Runtime|Empty)?\(|\.call\(\s*ctx\b|Interpreter\.run\(\s*ctx\b|\.(?:get|set|has|delete)Keyword\(/
 
-/** The rules of npm: a name, e.g. `../../x`, can't send us outside `node_modules`. */
+/** Restrict package names to prevent traversal outside `node_modules`. */
 const PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/i
 
 interface IPackageJson {
@@ -38,8 +35,8 @@ function readPackage(dir: string): IPackageJson | null {
 }
 
 /**
- * Looks up `node_modules` in the folder and in each folder above it.
- * @returns The package's folder, `null` if it's not installed or not a valid name.
+ * Searches parent directories for a package under `node_modules`.
+ * @returns The package directory or `null` for missing or invalid package names.
  */
 export function findPackage(name: string, from: string): string | null {
     if (!PACKAGE_NAME.test(name)) return null
@@ -51,7 +48,7 @@ export function findPackage(name: string, from: string): string | null {
     }
 }
 
-/** @returns The nearest folder with a package.json, itself included, or itself if there's none. */
+/** Returns the nearest directory containing `package.json`, falling back to the starting directory. */
 export function projectRoot(from: string) {
     for (let dir = from; ; dir = dirname(dir)) {
         if (existsSync(join(dir, "package.json"))) return dir
@@ -59,10 +56,10 @@ export function projectRoot(from: string) {
     }
 }
 
-/** @returns Whether Node runs the folder's `.js` files as ESM. */
+/** Checks whether Node.js treats JavaScript files in this directory as ES modules. */
 export const isModule = (dir: string) => readPackage(projectRoot(dir))?.type === "module"
 
-/** @returns The bot's dependencies that depend on ForgeScript, also known as its extensions. */
+/** Discovers project dependencies that declare ForgeScript as a dependency. */
 export function extensionsOf(root: string): string[] {
     const own = readPackage(projectRoot(root))
     if (!own) return []
@@ -79,7 +76,7 @@ export function extensionsOf(root: string): string[] {
     })
 }
 
-/** @returns The `.js` files, subfolders included, `node_modules` and folders starting with a dot excluded. */
+/** Lists JavaScript modules recursively, excluding hidden directories and `node_modules`. */
 function scripts(dir: string): string[] {
     const found: string[] = []
 
@@ -95,15 +92,13 @@ function scripts(dir: string): string[] {
 
 const failure = (error: unknown, file: string) => `${file}: ${error instanceof Error ? error.message : error}`
 
-/** @returns Whether a `.js` file in the folder runs code with the caller's context. */
+/** Checks whether any module in the directory accesses the calling context. */
 export const touchesCaller = (dir: string) => scripts(dir).some((file) => CALLER.test(readFileSync(file, "utf8")))
 
 /**
- * Adds every `NativeFunction` in a folder without starting the extension.
- * @param argTypes The `ArgType` of the ForgeScript they're built with.
- * @param opaque Whether they may run code with the caller's variables, see `touchesCaller`.
- * @returns Why files failed to load.
- * @throws If the folder doesn't exist.
+ * Registers native functions without initializing the extension.
+ * @param argTypes Argument types from the project's ForgeScript installation.
+ * @param opaque Whether the functions may access the caller's variables.
  */
 export function loadNatives(
     dir: string,
@@ -115,7 +110,7 @@ export function loadNatives(
     const failures: string[] = []
 
     for (const file of scripts(dir)) {
-        // reading is way cheaper than running every file of a package
+        // Avoid executing unrelated modules in the package
         if (!NATIVE.test(readFileSync(file, "utf8"))) continue
 
         try {
@@ -132,11 +127,7 @@ export function loadNatives(
     return failures
 }
 
-/**
- * Adds the event of every handler in a folder, the way `EventManager.load` reads them, without listening to any.
- * @returns Why files failed to load.
- * @throws If the folder doesn't exist.
- */
+/** Collects event names from exported handlers without registering listeners. */
 export function loadEvents(dir: string, events: Set<string>) {
     const failures: string[] = []
 
@@ -145,7 +136,7 @@ export function loadEvents(dir: string, events: Set<string>) {
 
         try {
             const handler = require(file).default
-            // no `instanceof`: an extension with its own copy of forgescript has another `BaseEventHandler`
+            // Multiple installations of ForgeScript can provide distinct handler classes
             if (typeof handler?.name === "string" && typeof handler.register === "function") events.add(handler.name)
         } catch (error) {
             failures.push(failure(error, file))
@@ -155,12 +146,7 @@ export function loadEvents(dir: string, events: Set<string>) {
     return failures
 }
 
-/**
- * Adds the custom functions in a folder: a `.js` file exports one, an array or `ForgeFunction`s.
- * They replace functions of the same name.
- * @returns Why files failed to load.
- * @throws If the folder doesn't exist.
- */
+/** Loads custom function definitions from individual exports, arrays and `ForgeFunction` instances. */
 export function loadCustomFunctions(dir: string, source: string, registry: FunctionRegistry, argTypes?: ArgTypes) {
     const failures: string[] = []
 
@@ -170,7 +156,7 @@ export function loadCustomFunctions(dir: string, source: string, registry: Funct
             if (!Object.keys(exported).length) continue
 
             for (const item of [exported.default ?? exported].flat(Infinity)) {
-                // a `ForgeFunction` keeps it in `data`
+                // ForgeFunction instances store the definition in data
                 const data = typeof item?.data?.code === "string" ? item.data : item
                 if (typeof data?.name === "string" && typeof data.code === "string") {
                     registry.add(fromCustom(data, source, argTypes), true)

@@ -1,60 +1,64 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Rule = exports.Severity = void 0;
-/** How bad a problem is. */
+/** The severity of a linting problem. */
 var Severity;
 (function (Severity) {
-    /** It won't compile, errors at runtime, or does something other than what is written. */
+    /** Causes the CLI to exit with status 1. */
     Severity["error"] = "error";
-    /** Probably a mistake. */
+    /** Highlights a likely mistake without failing the check. */
     Severity["warning"] = "warning";
-    /** Style issues. `--fix` handles them. */
+    /** Provides a style suggestion. */
     Severity["info"] = "info";
 })(Severity || (exports.Severity = Severity = {}));
-/** Rule names, as configs and `$c[forgelint-disable ...]` use them. */
+/** Rule identifiers used in configuration files and inline directives. */
 var Rule;
 (function (Rule) {
+    /** The function name does not match a registered function or alias. */
     Rule["unknownFunction"] = "unknown-function";
-    /** A command's `type` that is no event: the command never runs. */
+    /** The command type does not match an available event. */
     Rule["unknownEvent"] = "unknown-event";
-    /** Two `messageCreate` commands with one name: a message runs both. */
-    Rule["duplicateCommand"] = "duplicate-command";
-    /** `$pingms` is `$ping` followed by `ms`. */
+    /** ForgeScript reads a function name followed by literal text, as in `$pingms`. */
     Rule["gluedName"] = "glued-name";
+    /** The call omits a required argument. */
     Rule["tooFewArguments"] = "too-few-arguments";
+    /** The call supplies more arguments than the function accepts. */
     Rule["tooManyArguments"] = "too-many-arguments";
+    /** The function requires square brackets. */
     Rule["missingBrackets"] = "missing-brackets";
-    /** `[...]` after a function that takes no arguments, which gets printed. */
+    /** Brackets following a function without arguments become literal text. */
     Rule["unexpectedBrackets"] = "unexpected-brackets";
+    /** A function call is missing its closing bracket. */
     Rule["unclosedBracket"] = "unclosed-bracket";
-    /** A `]` meant for a text `[` closes the function instead. */
+    /** A literal closing bracket ends a function call prematurely. */
     Rule["unescapedBracket"] = "unescaped-bracket";
-    /** A top-level `]` that closes nothing. */
+    /** A closing bracket has no matching opening bracket. */
     Rule["strayBracket"] = "stray-bracket";
-    /** `$#!fn` instead of `$!#fn`, or `$@[` without a `]` on its line: it gets printed. */
+    /** A modifier is incomplete or appears in the wrong order. */
     Rule["modifierOrder"] = "modifier-order";
-    /** A literal that can't be the argument's type, e.g. `$round[abc]`. */
+    /** A literal value does not match the argument type. */
     Rule["invalidArgument"] = "invalid-argument";
-    /** `1=1`, `a==b&&c==d` and other conditions that are never true or never false. */
+    /** A condition contains an invalid operator or operand. */
     Rule["invalidCondition"] = "invalid-condition";
-    /** Spaces that `==` or `!=` compare too, e.g. in `$get[x] == 1`. */
+    /** Whitespace affects the result of a comparison. */
     Rule["conditionSpaces"] = "condition-spaces";
-    /** `$else` or `$elseIf` outside `$ifx`: it runs on its own. */
+    /** An `$else` or `$elseIf` branch appears outside the first argument of `$ifx`. */
     Rule["misplacedElse"] = "misplaced-else";
-    /** Code after `$stop` in the same argument, or at the top level. */
+    /** Code follows `$stop` in the same scope. */
     Rule["unreachableCode"] = "unreachable-code";
-    /** Problems around a `${...}`. They're hidden: ForgeLint can't point at them in its text. */
-    Rule["interpolatedCode"] = "interpolated-code";
-    /** `$break` outside `$loop` or `$while`, or `$return` outside a function or a callback: the command stops with an error. */
+    /** A control flow statement appears outside a supported scope. */
     Rule["misplacedStatement"] = "misplaced-statement";
-    /** `$!if[...]`: `$!` and `$@[...]` do nothing on a function that returns its code's output as is. `$!@[,]fn`: `$!` drops what `$@[...]` would count. */
+    /** An output modifier has no effect on the call. */
     Rule["ignoredModifier"] = "ignored-modifier";
-    /** A `$let` that nothing reads. */
+    /** A variable declared with `$let` is never read. */
     Rule["unusedVariable"] = "unused-variable";
-    /** A `$get` of a variable no `$let` sets. */
+    /** A variable referenced by `$get` has no known assignment. */
     Rule["undefinedVariable"] = "undefined-variable";
+    /** The function provider marks the function as deprecated. */
     Rule["deprecated"] = "deprecated";
-    /** `$authorid` instead of `$authorID`. */
+    /** An inline directive contains an unknown directive or rule name. */
+    Rule["invalidDirective"] = "invalid-directive";
+    /** The function name or alias differs from its declared casing. */
     Rule["functionCase"] = "function-case";
 })(Rule || (exports.Rule = Rule = {}));
 //# sourceMappingURL=types.js.map

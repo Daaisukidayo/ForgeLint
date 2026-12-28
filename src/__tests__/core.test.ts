@@ -4,7 +4,7 @@ import { describe, it } from "node:test"
 import { Formatter, FunctionRegistry, Linter, Parser, Rule, checkScript, fromMetadata } from "../core"
 import { ROOT } from "./support/harness"
 
-/** Like ForgeScript's `metadata/functions.json`. */
+/** In the format of ForgeScript's `metadata/functions.json`. */
 const METADATA = [
     {
         name: "$sendMessage",
@@ -28,8 +28,8 @@ const METADATA = [
 const registry = new FunctionRegistry(METADATA.map((fn) => fromMetadata(fn, "ForgeScript")))
 
 describe("forge.lint/core", () => {
-    it("loads without ForgeScript, and dist/... is shut", () => {
-        // in the repo, `forge.lint` is this package, through its `exports`
+    it("loads without ForgeScript and prevents access to internal modules", () => {
+        // Use package self-references to exercise the published entry points
         const run = (code: string) => spawnSync(process.execPath, ["-e", code], { cwd: ROOT, encoding: "utf8" })
 
         const loaded = run(`require("forge.lint/core")
@@ -38,7 +38,7 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
         assert.match(run(`require("forge.lint/dist/structures/Linter")`).stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/)
     })
 
-    it("reads metadata like a NativeFunction", () => {
+    it("converts function metadata into registry entries", () => {
         assert.deepEqual(fromMetadata(METADATA[2], "ForgeScript"), {
             name: "$arraySort",
             aliases: [],
@@ -51,15 +51,15 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             description: "",
             source: "ForgeScript",
         })
-        // forgescript turns it off without arguments
+        // ForgeScript disables argument unwrapping for functions without arguments
         assert.equal(fromMetadata({ name: "$x", unwrap: true }, "test").unwrap, false)
     })
 
-    it("checks a file's text, with its lines", () => {
+    it("maps problems to source file positions", () => {
         const text = "module.exports = {\n    code: `$sendMesage[hi] $AUTHORID $arraySort[up]`,\n}\n"
         const { problems, edits } = checkScript(text, new Linter(registry), new Formatter(registry))
 
-        // function-case points at the name after `$`, invalid-argument at the argument
+        // Casing problems start after the dollar sign. Invalid arguments start at the value
         assert.deepEqual(
             problems.map(({ rule, line, column }) => [rule, line, column]),
             [
@@ -75,12 +75,31 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
         )
     })
 
-    it("fixes brackets, and checks events with the ones the Linter got", () => {
+    it("maps escaped names and brackets without editing the escape sequences", () => {
+        const text = 'x = { code: "\\u{1F44D} \\x24nope \\x5d $\\u{41}UTHORID $AUTHORID" }'
+        const check = (source: string) => checkScript(source, new Linter(registry), new Formatter(registry))
+        const { problems, formatted } = check(text)
+        assert.deepEqual(
+            problems.map(({ rule, start, end }) => [rule, text.slice(start, end)]),
+            [
+                [Rule.unknownFunction, "\\x24nope"],
+                [Rule.strayBracket, "\\x5d"],
+                [Rule.functionCase, "\\u{41}UTHORID"],
+                [Rule.functionCase, "AUTHORID"],
+            ]
+        )
+        assert.equal(problems[0].column, text.indexOf("\\x24") + 1)
+        assert.equal(problems[1].fix, undefined)
+        assert.equal(formatted, text.replace("$AUTHORID", "$authorID"))
+        assert.equal(check(formatted!).formatted, undefined)
+    })
+
+    it("suggests bracket fixes and validates events from the linter", () => {
         const text = 'module.exports = { type: "messageCreat", code: `$sendMessage[1;[x](y)]` }'
         const linter = new Linter(registry, {}, new Set(["messageCreate"]))
         const { problems } = checkScript(text, linter, new Formatter(registry))
 
-        // an escape for a JS string, right before each `]`
+        // Insert the JavaScript escape prefix before each closing bracket
         const fix = (at: number) => ({ start: at, end: at, text: "\\\\" })
         assert.deepEqual(
             problems.map((problem) => [problem.rule, problem.fix]),
@@ -90,9 +109,16 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
                 [Rule.strayBracket, fix(text.lastIndexOf("]"))],
             ]
         )
+
+        // Preserve a line continuation immediately after the bracket
+        const continued = 'module.exports = { code: "$sendMessage[1;a]]\\\nb" }'
+        assert.deepEqual(
+            checkScript(continued, linter, new Formatter(registry)).problems.map((problem) => problem.fix),
+            [fix(continued.lastIndexOf("]"))]
+        )
     })
 
-    it("parses each code once when the Linter and the Formatter have the same functions", () => {
+    it("parses each block once when the linter and formatter share a registry", () => {
         const text = "module.exports = [{ code: `$authorID` }, { code: `$AUTHORID` }]"
         const parse = Parser.parse
         const parses = (formatter: Formatter) => {
@@ -110,7 +136,7 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
         assert.equal(parses(new Formatter(new FunctionRegistry(registry.functions))), 4)
     })
 
-    it("takes other keys", () => {
+    it("supports custom code property names", () => {
         const text = "module.exports = { setup: `$nope`, code: `$nope` }"
         const { problems } = checkScript(text, new Linter(registry), new Formatter(registry), { properties: ["setup"] })
 

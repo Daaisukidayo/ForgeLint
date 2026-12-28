@@ -1,24 +1,30 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseMessage = parseMessage;
-const child_process_1 = require("child_process");
-const fs_1 = require("fs");
-const path_1 = require("path");
-const process_1 = require("process");
-const promises_1 = require("readline/promises");
+exports.commit = commit;
+const node_child_process_1 = require("node:child_process");
+const node_fs_1 = require("node:fs");
+const node_path_1 = require("node:path");
+const prompt_1 = __importDefault(require("./prompt"));
 const path = "./metadata";
-const fileName = (0, path_1.join)(path, "changelogs.json");
-async function prompt(question) {
-    const rl = (0, promises_1.createInterface)({ input: process_1.stdin, output: process_1.stdout });
-    const answer = await rl.question(question);
-    rl.close();
-    return answer;
-}
+const fileName = (0, node_path_1.join)(path, "changelogs.json");
 function git(...args) {
-    const run = (0, child_process_1.spawnSync)("git", args, { encoding: "utf8" });
+    const run = (0, node_child_process_1.spawnSync)("git", args, { encoding: "utf8" });
     return run.status === 0 ? run.stdout.trim() : null;
 }
-const shown = (...args) => (0, child_process_1.execFileSync)("git", args, { stdio: "inherit" });
+const shown = (...args) => {
+    (0, node_child_process_1.execFileSync)("git", args, { stdio: "inherit" });
+};
+const npm = (script, branch) => {
+    (0, node_child_process_1.execFileSync)(process.execPath, [process.env.npm_execpath, "run", script], {
+        stdio: "inherit",
+        env: { ...process.env, DOCS_BRANCH: branch },
+    });
+};
+const commands = { git, shown, npm };
 function parseMessage(input) {
     let hide = false;
     const message = input
@@ -28,80 +34,107 @@ function parseMessage(input) {
         if (!/^--\w/.test(word))
             return true;
         if (word.toLowerCase() !== "--hide")
-            throw new Error(`Unknown flag with name ${word} (only --hide is allowed)`);
+            throw new Error(`${word} is not a valid flag.`);
         hide = true;
         return false;
     })
         .join(" ");
     if (!message)
-        throw new Error("Commit message is empty");
+        throw new Error("Enter a commit message.");
     return { message, hide };
 }
 async function main() {
-    const { message, hide } = parseMessage(await prompt("Please write the commit message: "));
-    const input = (await prompt("Write the branch name to push to (defaults to dev): ")).trim() || "dev";
+    if (!process.env.npm_execpath)
+        throw new Error("Run this script through npm.");
+    const { message, hide } = parseMessage(await (0, prompt_1.default)("Please write the commit message: "));
+    const input = (await (0, prompt_1.default)("Write the branch name to push to (defaults to dev): ")).trim() || "dev";
+    commit(input, message, hide);
+}
+function commit(input, message, hide, { git, shown, npm } = commands) {
     const branch = git("check-ref-format", "--branch", input);
     if (!branch)
-        throw new Error(`Branch name ${input} is not valid`);
+        throw new Error(`${input} is not a valid branch name.`);
     const author = git("config", "user.name");
     if (!author)
-        throw new Error("Git option user.name is not set");
+        throw new Error("Set user.name in the Git config.");
+    const from = git("branch", "--show-current");
+    if (from === null)
+        throw new Error("Could not read the current branch.");
+    if (!from)
+        throw new Error("Switch to a branch before committing.");
     const status = git("status", "--porcelain");
     if (status === null)
-        throw new Error("Command git status failed");
+        throw new Error("Could not read the Git status.");
     if (!status)
-        throw new Error("There is nothing to commit");
+        throw new Error("There is nothing to commit.");
     if (git("fetch", "origin") === null)
-        throw new Error("Could not fetch origin");
+        throw new Error("Could not fetch origin.");
     const local = git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
     const remote = git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`);
     if (local && remote && git("merge-base", "--is-ancestor", remote, local) === null) {
-        throw new Error(`Branch ${branch} is behind origin/${branch} (pull it first)`);
+        throw new Error(`Branch ${branch} is behind origin/${branch}. Pull it first.`);
     }
-    const from = git("branch", "--show-current");
-    shown("switch", ...(local || remote ? [branch] : ["-c", branch]));
-    // where it started, without the branch this run made. `-d` keeps it if it has commits after all
-    const back = () => {
-        if (!from || from === branch)
-            return;
-        shown("switch", from);
-        if (!local && !remote)
-            git("branch", "-d", branch);
-    };
-    const old = (0, fs_1.existsSync)(fileName) ? (0, fs_1.readFileSync)(fileName, "utf8") : null;
-    let json;
+    // A switch keeps local package.json edits when both branches have the same manifest
+    const target = local || remote;
+    const manifest = from !== branch && target && git("diff", "--quiet", "HEAD", target, "--", "package.json") === null
+        ? git("show", `${target}:package.json`)
+        : (0, node_fs_1.readFileSync)("package.json", "utf8");
+    if (!manifest)
+        throw new Error(`Could not read package.json on ${branch}.`);
+    const { scripts, version } = JSON.parse(manifest);
+    for (const script of from === branch ? ["generate"] : ["compile", "generate"]) {
+        if (!scripts?.[script])
+            throw new Error(`Missing npm script "${script}" on ${branch}.`);
+    }
+    if (from !== branch)
+        shown("switch", ...(local || remote ? [branch] : ["-c", branch]));
+    let index = null;
+    let restoreChangelog;
     try {
-        json = old === null ? {} : JSON.parse(old);
-    }
-    catch (error) {
-        back();
-        throw error;
-    }
-    if (!hide) {
-        const { version } = require("../../package.json");
-        json[version] = [{ message, timestamp: new Date(), author }, ...(json[version] ?? [])];
-        (0, fs_1.mkdirSync)(path, { recursive: true });
-        (0, fs_1.writeFileSync)(fileName, JSON.stringify(json), "utf-8");
-    }
-    try {
+        index = git("write-tree");
+        if (!index)
+            throw new Error("Resolve the merge conflicts first.");
+        const changelog = !hide && (0, node_fs_1.existsSync)(fileName) ? (0, node_fs_1.readFileSync)(fileName, "utf8") : undefined;
+        const json = JSON.parse(changelog ?? "{}");
+        if (from !== branch)
+            npm("compile", branch);
+        npm("generate", branch);
+        if (!hide) {
+            restoreChangelog = () => {
+                if (changelog === undefined)
+                    (0, node_fs_1.rmSync)(fileName, { force: true });
+                else
+                    (0, node_fs_1.writeFileSync)(fileName, changelog, "utf8");
+            };
+            json[version] = [{ message, timestamp: new Date(), author }, ...(json[version] ?? [])];
+            (0, node_fs_1.mkdirSync)(path, { recursive: true });
+            (0, node_fs_1.writeFileSync)(fileName, JSON.stringify(json), "utf8");
+        }
         shown("add", ".");
         shown("commit", "-m", message);
     }
     catch (error) {
-        if (!hide && old === null)
-            (0, fs_1.rmSync)(fileName);
-        else if (!hide)
-            (0, fs_1.writeFileSync)(fileName, old, "utf-8");
-        if (!hide)
-            git("reset", "-q", "--", fileName);
-        back();
+        try {
+            restoreChangelog?.();
+        }
+        catch (failure) {
+            console.error(`Could not restore ${fileName}.`, failure);
+        }
+        if (index && git("read-tree", index) === null)
+            console.error("Could not restore the Git index.");
+        if (from !== branch) {
+            if (git("switch", from) === null)
+                console.error(`Could not switch back to ${from}.`);
+            else if (!local && git("branch", "-d", branch) === null)
+                console.error(`Could not delete branch ${branch}.`);
+        }
         throw error;
     }
     try {
         shown("push", "-u", "origin", branch);
     }
     catch {
-        throw new Error(`Push to origin/${branch} failed (the commit is made, run only the push again: git push -u origin ${branch})`);
+        throw new Error(`The commit is made, but the push to origin/${branch} failed. Run only the push again: git push -u origin ${branch}`);
     }
 }
 if (require.main === module) {

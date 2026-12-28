@@ -1,16 +1,16 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { Formatter } from ".."
+import { Formatter, FunctionRegistry } from ".."
 import { format, registry } from "./support/harness"
 
 const code = (...lines: string[]) => lines.join("\n")
 
-describe("the formatter", () => {
-    it("writes names in their declared case", () => {
+describe("Formatter", () => {
+    it("restores the declared casing of function names", () => {
         assert.equal(format("$AUTHORID $Get[x]"), "$authorID $get[x]")
     })
 
-    it("indents nested functions, and a function's ; and ] like its line", () => {
+    it("indents nested calls and aligns separators and closing brackets", () => {
         const messy = code(
             "",
             "    $if[$get[x]==1;",
@@ -27,7 +27,7 @@ describe("the formatter", () => {
         )
     })
 
-    it("indents by the step the code uses most, else 4 spaces", () => {
+    it("uses the most common indentation step or defaults to four spaces", () => {
         assert.equal(
             format(code("$if[x==1;", "  $title[a]", "    $color[Red]", "]")),
             code("$if[x==1;", "  $title[a]", "  $color[Red]", "]")
@@ -36,7 +36,7 @@ describe("the formatter", () => {
         assert.equal(format(code("$if[x==1;", "$title[a]", "]"), "tab"), code("$if[x==1;", "\t$title[a]", "]"))
     })
 
-    it("keeps text lines and whitespace touching text as written", () => {
+    it("preserves whitespace adjacent to literal text", () => {
         const text = code(
             "$title[Hi]",
             "   Some text",
@@ -49,38 +49,65 @@ describe("the formatter", () => {
         assert.equal(format(text), text)
     })
 
-    it("drops trailing whitespace after code and empties blank lines", () => {
+    it("removes trailing whitespace after code and clears blank lines", () => {
         assert.equal(format("$let[a;1]   \n    \n$let[b;2]"), "$let[a;1]\n\n$let[b;2]")
     })
 
-    it("is stable", () => {
+    it("produces the same result on subsequent passes", () => {
         const once = format(code("$IF[x==1;", "      $title[a]", "   ;", "$title[b]", "  ]"), 2)
         assert.equal(format(once, 2), once)
     })
 
-    it("only fixes names when brackets don't add up", () => {
+    it("ignores calls after text when inferring the indentation step", () => {
+        for (const call of ["$ping", "$esc[$ping]"]) {
+            const text = code("", "  $description[", "    Your ping:", `      ${call}`, "  ]", "")
+            const formatter = new Formatter(registry)
+            assert.equal(formatter.format(text, { alignToKey: true, indent: "" }), text)
+        }
+    })
+
+    it("only corrects function names when brackets are invalid", () => {
         assert.equal(format("$AUTHORID\n      $if[x;"), "$authorID\n      $if[x;")
     })
 
-    it("leaves line breaks that aren't real alone", () => {
-        // like an escaped \n in a JS string
+    it("preserves escaped line breaks", () => {
+        // Simulate an escaped newline in a JavaScript string
         const same = "$if[x==1;\n$title[a]]"
         assert.equal(new Formatter(registry, 4).format(same, { isLineBreak: () => false }), same)
     })
 
-    it("indents from the line the code starts on in its file", () => {
+    it("preserves code inside $escapeCode", () => {
+        const escape = registry.get("$escapeCode")!
+        const formatWith = (source: string, text: string) => {
+            const functions = new FunctionRegistry(registry.functions)
+            functions.add({ ...escape, source }, true)
+            return new Formatter(functions, 4).format(text)
+        }
+
+        for (const inside of ["$PING", "\n$PING  \n  $if[a==a;\n$PING\n  ]\n", "\n  $PING\n  "])
+            assert.equal(formatWith("ForgeScript", `$ESC[${inside}] $PING`), `$esc[${inside}] $ping`)
+        // Code surrounding the escaped block still receives formatting
+        assert.equal(
+            formatWith("ForgeScript", "$if[a==a;\n$escapeCode[\n$PING\n]\n$PING\n  ]"),
+            "$if[a==a;\n    $escapeCode[\n$PING\n]\n    $ping\n]"
+        )
+        // An extension override can execute its arguments
+        assert.equal(formatWith("forge.fake", "$escapeCode[$PING]"), "$escapeCode[$ping]")
+    })
+
+    it("uses the indentation of the source line", () => {
         assert.equal(
             new Formatter(registry, 2).format("$if[x==1;\n$title[a]\n]", { indent: "    " }),
             "$if[x==1;\n      $title[a]\n    ]"
         )
     })
 
-    it("with alignToKey, puts top-level lines one level under the key and the closing line in line with it", () => {
+    it("aligns top-level code and the closing line with the property", () => {
         assert.equal(
             new Formatter(registry, 2).format("\n$if[x==1;\n$title[a]\n]\n", { indent: "    ", alignToKey: true }),
             "\n      $if[x==1;\n        $title[a]\n      ]\n    "
         )
-        // too deep code gets pulled up to it
+        // Reduce excessive indentation to the configured depth
         assert.equal(
             new Formatter(registry).format("\n        $if[x==1;\n          $ping\n        ]\n  ", {
                 indent: "  ",
@@ -90,8 +117,8 @@ describe("the formatter", () => {
         )
     })
 
-    it("with alignToKey, learns the step from the key if nothing nests and leaves text lines alone", () => {
-        // `code:` at 2, the code at 4, a text line at 0
+    it("infers indentation from the property and preserves literal text", () => {
+        // The literal text starts at column one even when the property is indented
         const code = "\n    $addTextDisplay[text===========\ntext---------------]\n  "
         assert.equal(new Formatter(registry).format(code, { indent: "  ", alignToKey: true }), code)
     })

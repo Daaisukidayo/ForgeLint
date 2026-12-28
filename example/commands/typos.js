@@ -1,4 +1,4 @@
-// unknown functions
+// Unknown functions and a directive for a runtime function
 module.exports = [
     {
         name: "hello",
@@ -8,7 +8,7 @@ module.exports = [
     {
         name: "coins",
         type: "messageCreate",
-        // $getUserVar comes from ForgeDB, which this bot doesn't have
+        // This example does not load ForgeDB, which provides $getUserVar
         code: `You have $getUserVar[coins] coins`,
     },
     {

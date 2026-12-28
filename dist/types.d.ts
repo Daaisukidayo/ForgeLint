@@ -1,162 +1,171 @@
 import type { IEdit } from "./structures/Formatter";
-/** How bad a problem is. */
+/** The severity of a linting problem. */
 export declare enum Severity {
-    /** It won't compile, errors at runtime, or does something other than what is written. */
+    /** Causes the CLI to exit with status 1. */
     error = "error",
-    /** Probably a mistake. */
+    /** Highlights a likely mistake without failing the check. */
     warning = "warning",
-    /** Style issues. `--fix` handles them. */
+    /** Provides a style suggestion. */
     info = "info"
 }
-/** Rule names, as configs and `$c[forgelint-disable ...]` use them. */
+/** Rule identifiers used in configuration files and inline directives. */
 export declare enum Rule {
+    /** The function name does not match a registered function or alias. */
     unknownFunction = "unknown-function",
-    /** A command's `type` that is no event: the command never runs. */
+    /** The command type does not match an available event. */
     unknownEvent = "unknown-event",
-    /** Two `messageCreate` commands with one name: a message runs both. */
-    duplicateCommand = "duplicate-command",
-    /** `$pingms` is `$ping` followed by `ms`. */
+    /** ForgeScript reads a function name followed by literal text, as in `$pingms`. */
     gluedName = "glued-name",
+    /** The call omits a required argument. */
     tooFewArguments = "too-few-arguments",
+    /** The call supplies more arguments than the function accepts. */
     tooManyArguments = "too-many-arguments",
+    /** The function requires square brackets. */
     missingBrackets = "missing-brackets",
-    /** `[...]` after a function that takes no arguments, which gets printed. */
+    /** Brackets following a function without arguments become literal text. */
     unexpectedBrackets = "unexpected-brackets",
+    /** A function call is missing its closing bracket. */
     unclosedBracket = "unclosed-bracket",
-    /** A `]` meant for a text `[` closes the function instead. */
+    /** A literal closing bracket ends a function call prematurely. */
     unescapedBracket = "unescaped-bracket",
-    /** A top-level `]` that closes nothing. */
+    /** A closing bracket has no matching opening bracket. */
     strayBracket = "stray-bracket",
-    /** `$#!fn` instead of `$!#fn`, or `$@[` without a `]` on its line: it gets printed. */
+    /** A modifier is incomplete or appears in the wrong order. */
     modifierOrder = "modifier-order",
-    /** A literal that can't be the argument's type, e.g. `$round[abc]`. */
+    /** A literal value does not match the argument type. */
     invalidArgument = "invalid-argument",
-    /** `1=1`, `a==b&&c==d` and other conditions that are never true or never false. */
+    /** A condition contains an invalid operator or operand. */
     invalidCondition = "invalid-condition",
-    /** Spaces that `==` or `!=` compare too, e.g. in `$get[x] == 1`. */
+    /** Whitespace affects the result of a comparison. */
     conditionSpaces = "condition-spaces",
-    /** `$else` or `$elseIf` outside `$ifx`: it runs on its own. */
+    /** An `$else` or `$elseIf` branch appears outside the first argument of `$ifx`. */
     misplacedElse = "misplaced-else",
-    /** Code after `$stop` in the same argument, or at the top level. */
+    /** Code follows `$stop` in the same scope. */
     unreachableCode = "unreachable-code",
-    /** Problems around a `${...}`. They're hidden: ForgeLint can't point at them in its text. */
-    interpolatedCode = "interpolated-code",
-    /** `$break` outside `$loop` or `$while`, or `$return` outside a function or a callback: the command stops with an error. */
+    /** A control flow statement appears outside a supported scope. */
     misplacedStatement = "misplaced-statement",
-    /** `$!if[...]`: `$!` and `$@[...]` do nothing on a function that returns its code's output as is. `$!@[,]fn`: `$!` drops what `$@[...]` would count. */
+    /** An output modifier has no effect on the call. */
     ignoredModifier = "ignored-modifier",
-    /** A `$let` that nothing reads. */
+    /** A variable declared with `$let` is never read. */
     unusedVariable = "unused-variable",
-    /** A `$get` of a variable no `$let` sets. */
+    /** A variable referenced by `$get` has no known assignment. */
     undefinedVariable = "undefined-variable",
+    /** The function provider marks the function as deprecated. */
     deprecated = "deprecated",
-    /** `$authorid` instead of `$authorID`. */
+    /** An inline directive contains an unknown directive or rule name. */
+    invalidDirective = "invalid-directive",
+    /** The function name or alias differs from its declared casing. */
     functionCase = "function-case"
 }
+/** A severity or `"off"` to disable the rule. */
 export type RuleSetting = `${Severity}` | "off";
+/** Overrides for the default rule severities. */
 export type RuleSettings = Partial<Record<`${Rule}`, RuleSetting>>;
-/** What a message must start with to run a `messageCreate` command. */
-export interface ICommandName {
-    name: string;
-    aliases: string[];
-    /** Its `nameCaseInsensitive`. Without it, case doesn't count since ForgeScript 2.7.0. */
-    caseInsensitive?: boolean;
-}
+/** A linting problem with a position in a code block or source file. */
 export interface IProblem {
+    /** The rule that reported the problem. */
     rule: Rule;
+    /** The effective severity after applying rule settings. */
     severity: Severity;
+    /** A description of the problem and any suggested correction. */
     message: string;
-    /** The offset in the code, or in the file once mapped. */
+    /** The zero-based start offset. */
     start: number;
+    /** The exclusive end offset. */
     end: number;
-    /** Starts at 1. */
+    /** The one-based line number. */
     line: number;
-    /** Starts at 1. */
+    /** The one-based column number. */
     column: number;
-    /** An escape for the `]`, on a bracket problem in a file. */
+    /** An optional edit that escapes a closing bracket in the source file. */
     fix?: IEdit;
 }
+/** An argument in a registered function signature. */
 export interface IFunctionArg {
+    /** The argument name displayed in signatures and diagnostics. */
     name: string;
+    /** Whether the caller must supply the argument. */
     required: boolean;
-    /** Takes every field from here on. */
+    /** Whether the argument accepts all remaining fields. */
     rest: boolean;
-    /** Parsed as a condition, e.g. `a==b`. */
+    /** Whether ForgeScript parses the argument as a condition. */
     condition: boolean;
-    /** The `ArgType` name: `String`, `Number`, `Enum` and others. */
+    /** The ForgeScript argument type, such as `Number`. */
     type: string;
-    /** The valid enum keys. */
+    /** The accepted keys for an enum argument. */
     enum?: string[];
 }
-/** A function code can call, with the parts ForgeLint needs. */
+/** The signature and behavior of a function available to the linter. */
 export interface IFunctionInfo {
-    /** With the `$`. */
+    /** The declared function name, including the leading dollar sign. */
     name: string;
-    /** With the `$`. */
+    /** Alternative names, including the leading dollar sign. */
     aliases: string[];
-    /** `undefined` means no brackets at all, `false` optional ones, `true` required ones. */
+    /** Brackets are required for `true`, optional for `false` and unsupported for `undefined`. */
     brackets?: boolean;
+    /** The arguments in declaration order. */
     args: IFunctionArg[];
-    /** Its arguments are resolved before it runs, and a bad literal causes an error. */
+    /** Whether ForgeScript resolves the arguments before executing the function. */
     unwrap: boolean;
+    /** Whether the provider has deprecated this function. */
     deprecated: boolean;
+    /** The description supplied by the function provider. */
     description: string;
-    /** Who adds it: `ForgeScript`, a package or a file. Rules about what ForgeScript's own functions do apply only to `ForgeScript`. */
+    /** The provider, such as `ForgeScript`, an extension package or a source file. */
     source: string;
-    /** Its arguments are unknown, it was found by name only. They aren't checked. */
+    /** Whether to skip argument validation because the signature is unknown. */
     loose?: boolean;
-    /** It may run code ForgeLint can't see with the caller's variables: a custom function, or a function of an extension that runs code with the caller's context or reads or sets its variables. `unused-variable` and `undefined-variable` skip code that calls it, unless it has its `code`. */
+    /** Whether the function may access the caller's variables. If `code` is available, the linter reads it instead. */
     opaque?: boolean;
-    /** A custom function's code. `unused-variable` reads which of the caller's variables it reads, instead of skipping the code calling it. */
+    /** The body of a custom function, when available. */
     code?: string;
 }
-/** `forgelint.config.js`. Paths in it are relative to it. */
+/** Project settings for the CLI. Relative paths resolve from the configuration directory. */
 export interface IForgeLintConfig {
     /**
-     * Files and folders to check.
+     * Files and directories to check.
      * @default "."
      */
     include?: string | string[];
-    /**
-     * File or folder names to skip anywhere, or paths from the config's folder, e.g. `"tests"` or `"src/legacy"`.
-     * `node_modules` and folders whose names start with a dot are always skipped, as are `dist`, `build`, `docs` and `coverage` at the top level.
-     */
+    /** File or directory names to skip anywhere, or paths relative to the project root. */
     exclude?: string | string[];
     /**
-     * Keys holding ForgeScript in JavaScript and TypeScript files.
+     * Object properties that contain ForgeScript code.
      * @default ["code"]
      */
     properties?: string | string[];
-    /** Folders with custom functions. ForgeLint runs their `.js` files and reads the `.ts` ones in `include`. */
+    /** Custom function directories. ForgeLint loads JavaScript modules and scans included TypeScript sources. */
     functions?: string | string[];
-    /** Folders with your own `NativeFunction`s. ForgeLint runs their `.js` files and reads the `.ts` ones in `include`. */
+    /** Native function directories. ForgeLint loads JavaScript modules and scans included TypeScript sources. */
     natives?: string | string[];
-    /** Extensions to load functions and events from, by package name. Defaults to every dependency that depends on ForgeScript. */
+    /** Extension packages that provide functions and events. Defaults to dependencies that use ForgeScript. */
     extensions?: string | string[];
-    /** Functions ForgeLint can't find in your files, e.g. ones whose names are built in code. They are never reported as unknown. The `$` is optional. */
+    /** Additional function names to recognize without a signature. The leading dollar sign is optional. */
     known?: string | string[];
+    /** Overrides for individual linting rules. */
     rules?: RuleSettings;
-    /** Spaces per indent level, or `"tab"`. Defaults to the indent the code already uses, otherwise 4. */
+    /** Spaces per indentation level or `"tab"`. ForgeLint infers the default from the source and falls back to four spaces. */
     indent?: number | "tab";
     /**
-     * Top-level code lines go one level deeper than their `code:` line, and the closing `` ` `` lines up with it.
-     * With `false`, top-level lines get the indent of the first code line.
+     * Indent top-level code one level below its property and align the closing delimiter with the property.
+     * Set to `false` to preserve the indentation of the first code line.
      * @default true
      */
     alignToKey?: boolean;
 }
-/** The options of `new ForgeLint({ ... })`. */
+/** Options for the ForgeLint extension. */
 export interface IForgeLintOptions {
     /**
-     * Lints every command, slash command and custom function right before the bot logs in.
+     * Whether to check commands, slash commands and custom functions before the client logs in.
      * @default true
      */
     check?: boolean;
     /**
-     * With `check` on, errors keep the bot from logging in: `login()` rejects.
+     * Whether to reject login when automatic linting fails or reports errors.
      * @default false
      */
     stopOnError?: boolean;
+    /** Overrides for individual linting rules. */
     rules?: RuleSettings;
 }
 //# sourceMappingURL=types.d.ts.map

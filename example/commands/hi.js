@@ -1,4 +1,4 @@
-// $break outside a loop, & $! on a function that ignores it
+// A misplaced $break and an ignored output modifier
 module.exports = {
     name: "hi",
     type: "messageCreate",

@@ -1,31 +1,32 @@
-import { closest } from "../functions/text"
-import { IFunctionInfo } from "../types"
+import { closest } from "../utils/text"
+import type { IFunctionInfo } from "../types"
 
 interface IEntry {
     fn: IFunctionInfo
-    /** That name as declared, e.g. `$authorID`. */
+    /** The name or alias as declared, e.g. `$authorID`. */
     spelling: string
 }
 
+/** A function or alias matched in a ForgeScript expression. */
 export interface IFunctionMatch extends IEntry {
-    /** The name's length without the `$`. */
+    /** The number of matched characters after the dollar sign. */
     length: number
 }
 
-const keyOf = (name: string) => (name.startsWith("$") ? name : `$${name}`).toLowerCase()
+const getFunctionKey = (name: string) => (name.startsWith("$") ? name : `$${name}`).toLowerCase()
 
-/** The functions code can call. Names match in any case, and the longest one wins. */
+/** Resolves functions and aliases case-insensitively, preferring the longest match. */
 export class FunctionRegistry {
     /** Maps a lowercased name or alias to its entry. */
     private readonly entries = new Map<string, IEntry>()
-    /** Name lengths without the `$`, longest first. `null` means recount. */
+    /** Distinct name lengths in descending order. Rebuilt after registration changes. */
     private lengths: number[] | null = null
 
     public constructor(fns: Iterable<IFunctionInfo> = []) {
         for (const fn of fns) this.add(fn)
     }
 
-    /** A function known by name only, its arguments aren't checked. `brackets` works as in `IFunctionInfo`. */
+    /** Creates a registry entry without a known argument signature. */
     public static loose(name: string, source: string, brackets: boolean | undefined = false): IFunctionInfo {
         return {
             name: name.startsWith("$") ? name : `$${name}`,
@@ -37,28 +38,29 @@ export class FunctionRegistry {
             description: "",
             source,
             loose: true,
-            // what it runs is unknown too
+            // A name alone cannot describe access to the caller's variables
             opaque: true,
         }
     }
 
     /**
-     * The first function of a name stays.
-     * @param override Replace it instead. Custom functions replace natives.
-     * @returns Whether it got added.
+     * Registers a function and its available aliases.
+     * @param override Whether to replace an existing function with the same name.
+     * @returns Whether the function was added to the registry.
      */
     public add(fn: IFunctionInfo, override = false) {
-        const key = keyOf(fn.name)
+        const key = getFunctionKey(fn.name)
         const taken = this.entries.get(key)
 
-        if (taken && keyOf(taken.fn.name) === key) {
+        if (taken && getFunctionKey(taken.fn.name) === key) {
             if (!override) return false
             this.remove(taken.fn)
         }
 
         this.entries.set(key, { fn, spelling: fn.name })
         for (const alias of fn.aliases) {
-            if (!this.entries.has(keyOf(alias))) this.entries.set(keyOf(alias), { fn, spelling: alias })
+            if (!this.entries.has(getFunctionKey(alias)))
+                this.entries.set(getFunctionKey(alias), { fn, spelling: alias })
         }
 
         this.lengths = null
@@ -69,14 +71,14 @@ export class FunctionRegistry {
         for (const [key, entry] of this.entries) if (entry.fn === fn) this.entries.delete(key)
     }
 
-    /** @param name With or without the `$`, in any case. Aliases work. */
+    /** Looks up a name or alias with or without the leading dollar sign. */
     public get(name: string) {
-        return this.entries.get(keyOf(name))?.fn
+        return this.entries.get(getFunctionKey(name))?.fn
     }
 
     /**
-     * @param index Right after the `$` and its `!`, `#` or `@[...]`.
-     * @returns The longest function whose name starts there.
+     * Finds the longest registered name or alias at the given position.
+     * @param index The offset immediately after the dollar sign and any modifiers.
      */
     public match(code: string, index: number): IFunctionMatch | null {
         this.lengths ??= [...new Set([...this.entries.keys()].map((key) => key.length - 1))].sort((a, b) => b - a)
@@ -91,12 +93,12 @@ export class FunctionRegistry {
         return null
     }
 
-    /** Every function once. */
+    /** All registered functions, with each function listed once. */
     public get functions() {
         return [...new Set([...this.entries.values()].map((entry) => entry.fn))]
     }
 
-    /** @returns The closest name or alias, if it's close enough to be a typo. */
+    /** Suggests the closest name or alias when the input resembles a known function. */
     public suggest(name: string) {
         const key = closest(name, this.entries.keys())
         return key && this.entries.get(key)!.spelling

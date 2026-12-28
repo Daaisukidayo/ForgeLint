@@ -1,5 +1,5 @@
-import { IFunctionInfo } from "../types";
-/** A function in an extension's `metadata/functions.json`. Only the parts ForgeLint reads. */
+import type { IFunctionInfo } from "../types";
+/** A function entry in a ForgeScript or extension metadata file. */
 export interface IFunctionMetadata {
     name: string;
     aliases?: string[];
@@ -16,6 +16,9 @@ export interface IFunctionMetadata {
         enum?: string[];
     }>;
 }
-/** @param source Who adds it, e.g. `ForgeScript`. Rules about what ForgeScript's own functions do, e.g. `$break` outside a loop, need `ForgeScript`, case-sensitive. */
+/**
+ * Converts a metadata entry into a function registry entry.
+ * @param source The package or file that provides the function. Use `ForgeScript` for built-in functions.
+ */
 export declare function fromMetadata(data: IFunctionMetadata, source: string): IFunctionInfo;
 //# sourceMappingURL=metadata.d.ts.map

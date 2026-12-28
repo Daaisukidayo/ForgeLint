@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { extname, join, relative, resolve, sep } from "node:path"
-import { checkText } from "../functions/check"
-import { ArgTypes, fromArgCall, fromCustom } from "../functions/convert"
-import { IEmbedded, cook } from "../functions/embedded"
+import { checkText } from "../functions/checkScript"
+import { type IForgeArguments, fromDefinition } from "../functions/convert"
+import { type IEmbedded, cook } from "../functions/embedded"
 import {
     CALLER,
     FORGESCRIPT,
@@ -13,28 +13,30 @@ import {
     loadNatives,
     touchesCaller,
 } from "../functions/packages"
-import { IDefinition, scanScript } from "../functions/script"
-import { plural } from "../functions/text"
-import { IForgeLintConfig, IFunctionArg, IFunctionInfo, IProblem } from "../types"
+import { type IDefinition, scanScript } from "../functions/scanScript"
+import { validateRules } from "../functions/validateRules"
+import { plural } from "../utils/text"
+import type { IForgeLintConfig, IProblem } from "../types"
 import { Formatter, applyEdits } from "./Formatter"
 import { FunctionRegistry } from "./FunctionRegistry"
-import { Linter, validateRules } from "./Linter"
+import { Linter } from "./Linter"
 
 const EXTENSIONS = new Set([".js", ".cjs", ".mjs", ".ts", ".cts", ".mts"])
 
-/** Skipped at the top of a walk, unless included by path. */
+/** Directory names excluded from the top level of a search. */
 const BUILD_DIRS = new Set(["dist", "build", "docs", "coverage"])
 
+/** Lint results and optional formatting changes for a source file or generated block. */
 export interface IFileReport {
-    /** Absolute. */
+    /** The absolute source path, or an empty string for code without a file. */
     path: string
-    /** Relative to the root, `/`-separated. */
+    /** The display path relative to the project root or a command label. */
     file: string
-    /** With the file's offsets, lines and columns. */
+    /** Problems with offsets and positions relative to this file or code block. */
     problems: IProblem[]
-    /** The codes in it. */
+    /** The number of code blocks checked. */
     codes: number
-    /** The file with its codes formatted, if that changes something. */
+    /** The updated file contents, present only when formatting changes the file. */
     formatted?: string
 }
 
@@ -45,96 +47,54 @@ interface IScanned {
     definitions: IDefinition[]
 }
 
-/** Configs can give one string or an array. */
+/** Normalizes configuration values that accept either a string or an array. */
 const listOf = (value: string | string[] | undefined) => (value === undefined ? [] : [value].flat())
 
 const readable = (path: string) => EXTENSIONS.has(extname(path)) && !/\.d\.[cm]?ts$/.test(path)
 
-/** @returns The path relative to the root, `/`-separated. */
-const shown = (path: string, root: string) => relative(root, path).split(sep).join("/")
+const getRelativePath = (path: string, root: string) => relative(root, path).split(sep).join("/")
 
-/** The parts of the bot's ForgeScript that ForgeLint uses. */
-interface IForge {
-    Arg: Record<string, unknown>
-    ArgType: ArgTypes
-}
-
-/** If a function's arguments aren't plain, they aren't checked. */
-function infoOf(definition: IDefinition, source: string, forge: IForge): IFunctionInfo {
-    const { name, kind, brackets, params, firstParamCondition, code } = definition
-
-    if (kind === "native") {
-        const args = definition.args?.map((arg) => ("method" in arg ? fromArgCall(arg, forge.Arg, forge.ArgType) : arg))
-        if (brackets === null || !args || args.includes(null)) {
-            return FunctionRegistry.loose(name, source, brackets === null ? false : brackets)
-        }
-
-        return {
-            name,
-            aliases: definition.aliases ?? [],
-            brackets,
-            args: args as IFunctionArg[],
-            // forgescript turns it off without arguments
-            unwrap: !!definition.unwrap && args.length > 0,
-            deprecated: !!definition.deprecated,
-            description: "",
-            source,
-        }
-    }
-
-    if (params === null || brackets === null) return FunctionRegistry.loose(name, source, brackets ?? false)
-
-    return fromCustom(
-        { name, params, brackets: brackets ?? undefined, firstParamCondition, code },
-        source,
-        forge.ArgType
-    )
-}
-
-/** A bot's files, checked together. */
+/** Discovers and checks ForgeScript code across a project. */
 export class Project {
-    /** What failed to load. Shown, not fatal. */
+    /** Nonfatal warnings from loading extensions and function modules. */
     public readonly notes: string[] = []
     private readonly keys: Set<string>
     private loaded: FunctionRegistry | null = null
-    /** Set with `loaded`. */
-    private forge: IForge | null = null
-    /** What a command's `type` can be, set with `loaded`. `undefined` means unchecked: the events of ForgeScript itself couldn't be read. */
+    /** Argument helpers initialized alongside the function registry. */
+    private forge: IForgeArguments | null = null
+    /** Available command events. Event validation requires a loaded set of built-in events. */
     private events?: Set<string>
-    /** ForgeScript's version, set with `loaded`. */
+    /** The version used for compatibility checks. */
     private version?: string
-    /** Absolute. */
+    /** The absolute project root. */
     public readonly root: string
 
     /**
-     * @param root What config paths are relative to. Defaults to the current folder.
-     * @throws On a bad config.
+     * Creates a project with the supplied configuration.
+     * @param root Base directory for configuration paths. Defaults to the working directory.
+     * @throws If the configuration is invalid.
      */
     public constructor(
         public readonly config: IForgeLintConfig = {},
         root = process.cwd()
     ) {
-        // `require` reads a relative path as a package name
+        // Use absolute paths so Node resolves local files correctly
         this.root = resolve(root)
         validateRules(config.rules)
 
         const { indent } = config
         if (indent !== undefined && indent !== "tab" && !(Number.isInteger(indent) && indent > 0)) {
-            throw new Error(
-                `Config property indent must be a positive whole number or "tab" (got ${JSON.stringify(indent)})`
-            )
+            throw new Error(`Option indent must be a positive integer or "tab" (got ${JSON.stringify(indent)})`)
         }
 
         if (config.alignToKey !== undefined && typeof config.alignToKey !== "boolean") {
-            throw new Error(
-                `Config property alignToKey must be true or false (got ${JSON.stringify(config.alignToKey)})`
-            )
+            throw new Error(`Option alignToKey must be true or false (got ${JSON.stringify(config.alignToKey)})`)
         }
 
         this.keys = new Set(config.properties === undefined ? ["code"] : listOf(config.properties))
     }
 
-    /** @returns How many files it wrote. */
+    /** Writes modified files and returns the number of files updated. */
     public static write(reports: IFileReport[]) {
         const changed = reports.filter((report) => report.formatted !== undefined)
         for (const report of changed) writeFileSync(report.path, report.formatted!, "utf8")
@@ -142,8 +102,8 @@ export class Project {
     }
 
     /**
-     * The functions code can call, minus the ones the files define: the extensions', ForgeScript's and the config's. Loaded once.
-     * @throws If ForgeScript isn't installed.
+     * The cached registry of built-in, extension and configured functions.
+     * @throws If the project does not have ForgeScript installed.
      */
     public get functions() {
         if (this.loaded) return this.loaded
@@ -155,13 +115,13 @@ export class Project {
 
         const registry = new FunctionRegistry()
         const events = new Set<string>()
-        const { Arg, ArgType } = require(forgescript) as IForge
+        const { Arg, ArgType } = require(forgescript) as IForgeArguments
         this.forge = { Arg, ArgType }
         this.version = require(join(forgescript, "package.json")).version
         const extensions =
             this.config.extensions === undefined ? extensionsOf(this.root) : listOf(this.config.extensions)
 
-        // extensions load first and keep their names
+        // Load extensions first to preserve their overrides
         for (const name of extensions) {
             const dir = findPackage(name, this.root)
             if (dir) {
@@ -169,7 +129,7 @@ export class Project {
                     ...loadNatives(dir, name, registry, ArgType, touchesCaller(dir)),
                     ...loadEvents(dir, events),
                 ])
-            } else this.notes.push(`Extension ${name} isn't installed: its functions & events are unknown.`)
+            } else this.notes.push(`Extension ${name} is not installed (its functions and events are unavailable)`)
         }
 
         this.load("ForgeScript", () =>
@@ -178,7 +138,7 @@ export class Project {
 
         const native = new Set<string>()
         this.load("ForgeScript's events", () => loadEvents(join(forgescript, "dist", "handlers"), native))
-        // without forgescript's own, every command would look wrong
+        // Skip event validation if the built-in events could not be loaded
         this.events = native.size ? new Set([...native, ...events]) : undefined
 
         for (const dir of listOf(this.config.natives)) {
@@ -196,9 +156,10 @@ export class Project {
     }
 
     /**
-     * @param paths Defaults to the config's `include`, otherwise the root.
-     * @returns Every file to check, absolute and sorted.
-     * @throws If a path doesn't exist.
+     * Discovers JavaScript and TypeScript source files.
+     * @param paths Paths to scan. Defaults to the configured include paths or project root.
+     * @returns Sorted, unique absolute file paths.
+     * @throws If a requested path does not exist.
      */
     public files(paths?: string[]) {
         const targets = paths?.length
@@ -217,21 +178,21 @@ export class Project {
     }
 
     /**
-     * Lints and formats every file.
-     * @param paths Defaults to the config's `include`, otherwise the root.
-     * @param brackets Also escape each `]` a problem has a `fix` for, in `formatted`. The problems are then the fixed text's.
-     * @throws If a path doesn't exist or ForgeScript isn't installed.
+     * Checks files and computes formatting changes without writing to disk.
+     * @param paths Paths to check. Defaults to the configured include paths or project root.
+     * @param brackets Whether to escape misplaced closing brackets before reporting problems.
+     * @throws If a requested path or the ForgeScript package is missing.
      */
     public check(paths?: string[], brackets = false): IFileReport[] {
         const scanned = this.files(paths).map((path) => this.scan(path))
 
-        // functions the files define count too
+        // Include declarations from every file before checking individual calls
         const registry = new FunctionRegistry(this.functions.functions)
         for (const { path, text, definitions } of scanned) {
-            // a native whose file runs code with the caller's context may read its variables. Custom ones always may
+            // Native and custom functions may access variables from the calling context
             const caller = CALLER.test(text)
             for (const definition of definitions) {
-                const info = infoOf(definition, shown(path, this.root), this.forge!)
+                const info = fromDefinition(definition, getRelativePath(path, this.root), this.forge!)
                 registry.add({ ...info, opaque: info.opaque || caller })
             }
         }
@@ -239,16 +200,13 @@ export class Project {
         const linter = new Linter(registry, this.config.rules, this.events, this.version)
         const formatter = new Formatter(registry, this.config.indent)
         const alignToKey = this.config.alignToKey ?? true
-        // only the files checked: one file given alone is checked against itself
-        const commands = scanned.flatMap(({ codes }) => codes.flatMap(({ name }) => (name ? [name] : [])))
 
         return scanned.map(({ path, text, codes }) => {
             let current = text
             let now = codes
-            let result = checkText(text, codes, linter, formatter, alignToKey, commands)
+            let result = checkText(text, codes, linter, formatter, alignToKey)
 
-            // one per code a round: escaping an unescaped `]` often fixes the stray one after it, or the next unescaped one
-            // in an outer function. Codes read on their own. Each round escapes another `]`
+            // Reparse after each escape because it may change which bracket closes the call
             for (let left = brackets ? text.split("]").length - 1 : 0; left > 0; left--) {
                 const fixes = now.flatMap(({ map }) => {
                     const inside = (at: number) => at >= map[0] && at <= map[map.length - 1]
@@ -258,15 +216,16 @@ export class Project {
 
                 current = applyEdits(current, fixes)
                 now = this.codesIn(current, path)
-                result = checkText(current, now, linter, formatter, alignToKey, commands)
+                result = checkText(current, now, linter, formatter, alignToKey)
             }
 
             const final = result.formatted ?? current
             return {
                 path,
-                file: shown(path, this.root),
+                file: getRelativePath(path, this.root),
                 problems: result.problems,
-                codes: codes.length,
+                // Skip empty placeholders used for event validation
+                codes: codes.filter(({ code }) => code).length,
                 formatted: final === text ? undefined : final,
             }
         })
@@ -282,15 +241,15 @@ export class Project {
         return scanScript(text, this.keys, this.inFunctions(path)).literals.map((literal) => cook(text, literal))
     }
 
-    /** @returns Whether the file is in a folder of the config's `functions`. */
+    /** Checks whether the file belongs to a configured custom function directory. */
     private inFunctions(path: string) {
-        // a bad value is a note from loading the functions
+        // The module loader reports invalid entries separately
         return listOf(this.config.functions).some(
             (dir) => typeof dir === "string" && path.startsWith(resolve(this.root, dir) + sep)
         )
     }
 
-    /** @param top Only here do `dist` and the like get skipped: `commands/docs` is fine. */
+    /** @param top Apply the default exclusions only at the root of each search. */
     private walk(dir: string, found: Set<string>, top: boolean) {
         for (const entry of readdirSync(dir, { withFileTypes: true })) {
             const path = join(dir, entry.name)
@@ -302,9 +261,9 @@ export class Project {
         }
     }
 
-    /** @returns Whether the config's `exclude` names it, by name or path. */
+    /** Matches configured exclusions by file name or project-relative path. */
     private excluded(path: string) {
-        const file = shown(path, this.root)
+        const file = getRelativePath(path, this.root)
         const name = file.split("/").at(-1)
 
         return listOf(this.config.exclude).some((pattern) => {
@@ -313,19 +272,19 @@ export class Project {
         })
     }
 
-    /** @param loader Returns why files failed. */
+    /** Collects loading failures without interrupting the remaining checks. */
     private load(what: string, loader: () => string[]) {
         let failures: string[]
         try {
             failures = loader()
         } catch (error) {
-            this.notes.push(`Couldn't load ${what}: ${error instanceof Error ? error.message : error}`)
+            this.notes.push(`Failed to load ${what}: ${error instanceof Error ? error.message : error}`)
             return
         }
 
         if (failures.length) {
             this.notes.push(
-                `${plural(failures.length, "file")} of ${what} failed to load: what they add is unknown. First: ${failures[0]}`
+                `Failed to load ${plural(failures.length, "file")} from ${what}. First error: ${failures[0]}`
             )
         }
     }

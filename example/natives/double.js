@@ -1,4 +1,4 @@
-// your own native: $double[number]. Compiled .js: ForgeLint checks its args
+// ForgeLint validates the argument of this native function
 const { Arg, ArgType, NativeFunction } = require("@tryforge/forgescript")
 
 exports.default = new NativeFunction({
@@ -6,7 +6,7 @@ exports.default = new NativeFunction({
     description: "Doubles a number",
     unwrap: true,
     brackets: true,
-    args: [Arg.requiredNumber("number", "What to double")],
+    args: [Arg.requiredNumber("number", "The number to double")],
     output: ArgType.Number,
     execute(ctx, [number]) {
         return this.success(number * 2)

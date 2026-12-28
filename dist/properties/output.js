@@ -1,12 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LintOutput = void 0;
-/** What `$lintCode` returns. */
+/** Output formats supported by `$lintCode`. */
 var LintOutput;
 (function (LintOutput) {
-    /** The default: `[{ rule, severity, message, line, column }]`. */
+    /** An array of problems with the rule, severity, message, line and column. */
     LintOutput["json"] = "json";
-    /** A line per problem: `1:5 error Unknown function $x (unknown-function)`. */
+    /** One line per problem, including the source position and rule name. */
     LintOutput["text"] = "text";
 })(LintOutput || (exports.LintOutput = LintOutput = {}));
 //# sourceMappingURL=output.js.map

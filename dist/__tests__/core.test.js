@@ -8,7 +8,7 @@ const node_child_process_1 = require("node:child_process");
 const node_test_1 = require("node:test");
 const core_1 = require("../core");
 const harness_1 = require("./support/harness");
-/** Like ForgeScript's `metadata/functions.json`. */
+/** In the format of ForgeScript's `metadata/functions.json`. */
 const METADATA = [
     {
         name: "$sendMessage",
@@ -30,15 +30,15 @@ const METADATA = [
 ];
 const registry = new core_1.FunctionRegistry(METADATA.map((fn) => (0, core_1.fromMetadata)(fn, "ForgeScript")));
 (0, node_test_1.describe)("forge.lint/core", () => {
-    (0, node_test_1.it)("loads without ForgeScript, and dist/... is shut", () => {
-        // in the repo, `forge.lint` is this package, through its `exports`
+    (0, node_test_1.it)("loads without ForgeScript and prevents access to internal modules", () => {
+        // Use package self-references to exercise the published entry points
         const run = (code) => (0, node_child_process_1.spawnSync)(process.execPath, ["-e", code], { cwd: harness_1.ROOT, encoding: "utf8" });
         const loaded = run(`require("forge.lint/core")
 console.log(String(Object.keys(require.cache).filter((path) => /forgescript|discord\\.js/.test(path)).length))`);
         strict_1.default.equal(loaded.stdout.trim(), "0");
         strict_1.default.match(run(`require("forge.lint/dist/structures/Linter")`).stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);
     });
-    (0, node_test_1.it)("reads metadata like a NativeFunction", () => {
+    (0, node_test_1.it)("converts function metadata into registry entries", () => {
         strict_1.default.deepEqual((0, core_1.fromMetadata)(METADATA[2], "ForgeScript"), {
             name: "$arraySort",
             aliases: [],
@@ -51,13 +51,13 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             description: "",
             source: "ForgeScript",
         });
-        // forgescript turns it off without arguments
+        // ForgeScript disables argument unwrapping for functions without arguments
         strict_1.default.equal((0, core_1.fromMetadata)({ name: "$x", unwrap: true }, "test").unwrap, false);
     });
-    (0, node_test_1.it)("checks a file's text, with its lines", () => {
+    (0, node_test_1.it)("maps problems to source file positions", () => {
         const text = "module.exports = {\n    code: `$sendMesage[hi] $AUTHORID $arraySort[up]`,\n}\n";
         const { problems, edits } = (0, core_1.checkScript)(text, new core_1.Linter(registry), new core_1.Formatter(registry));
-        // function-case points at the name after `$`, invalid-argument at the argument
+        // Casing problems start after the dollar sign. Invalid arguments start at the value
         strict_1.default.deepEqual(problems.map(({ rule, line, column }) => [rule, line, column]), [
             [core_1.Rule.unknownFunction, 2, 12],
             [core_1.Rule.functionCase, 2, 29],
@@ -66,19 +66,37 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
         strict_1.default.match(problems[0].message, /did you mean \$sendMessage\?/);
         strict_1.default.deepEqual(edits.map((edit) => [text.slice(edit.start, edit.end), edit.text]), [["AUTHORID", "authorID"]]);
     });
-    (0, node_test_1.it)("fixes brackets, and checks events with the ones the Linter got", () => {
+    (0, node_test_1.it)("maps escaped names and brackets without editing the escape sequences", () => {
+        const text = 'x = { code: "\\u{1F44D} \\x24nope \\x5d $\\u{41}UTHORID $AUTHORID" }';
+        const check = (source) => (0, core_1.checkScript)(source, new core_1.Linter(registry), new core_1.Formatter(registry));
+        const { problems, formatted } = check(text);
+        strict_1.default.deepEqual(problems.map(({ rule, start, end }) => [rule, text.slice(start, end)]), [
+            [core_1.Rule.unknownFunction, "\\x24nope"],
+            [core_1.Rule.strayBracket, "\\x5d"],
+            [core_1.Rule.functionCase, "\\u{41}UTHORID"],
+            [core_1.Rule.functionCase, "AUTHORID"],
+        ]);
+        strict_1.default.equal(problems[0].column, text.indexOf("\\x24") + 1);
+        strict_1.default.equal(problems[1].fix, undefined);
+        strict_1.default.equal(formatted, text.replace("$AUTHORID", "$authorID"));
+        strict_1.default.equal(check(formatted).formatted, undefined);
+    });
+    (0, node_test_1.it)("suggests bracket fixes and validates events from the linter", () => {
         const text = 'module.exports = { type: "messageCreat", code: `$sendMessage[1;[x](y)]` }';
         const linter = new core_1.Linter(registry, {}, new Set(["messageCreate"]));
         const { problems } = (0, core_1.checkScript)(text, linter, new core_1.Formatter(registry));
-        // an escape for a JS string, right before each `]`
+        // Insert the JavaScript escape prefix before each closing bracket
         const fix = (at) => ({ start: at, end: at, text: "\\\\" });
         strict_1.default.deepEqual(problems.map((problem) => [problem.rule, problem.fix]), [
             [core_1.Rule.unknownEvent, undefined],
             [core_1.Rule.unescapedBracket, fix(text.indexOf("](y)"))],
             [core_1.Rule.strayBracket, fix(text.lastIndexOf("]"))],
         ]);
+        // Preserve a line continuation immediately after the bracket
+        const continued = 'module.exports = { code: "$sendMessage[1;a]]\\\nb" }';
+        strict_1.default.deepEqual((0, core_1.checkScript)(continued, linter, new core_1.Formatter(registry)).problems.map((problem) => problem.fix), [fix(continued.lastIndexOf("]"))]);
     });
-    (0, node_test_1.it)("parses each code once when the Linter and the Formatter have the same functions", () => {
+    (0, node_test_1.it)("parses each block once when the linter and formatter share a registry", () => {
         const text = "module.exports = [{ code: `$authorID` }, { code: `$AUTHORID` }]";
         const parse = core_1.Parser.parse;
         const parses = (formatter) => {
@@ -95,7 +113,7 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
         strict_1.default.equal(parses(new core_1.Formatter(registry)), 2);
         strict_1.default.equal(parses(new core_1.Formatter(new core_1.FunctionRegistry(registry.functions))), 4);
     });
-    (0, node_test_1.it)("takes other keys", () => {
+    (0, node_test_1.it)("supports custom code property names", () => {
         const text = "module.exports = { setup: `$nope`, code: `$nope` }";
         const { problems } = (0, core_1.checkScript)(text, new core_1.Linter(registry), new core_1.Formatter(registry), { properties: ["setup"] });
         strict_1.default.deepEqual(problems.map((problem) => problem.start), [text.indexOf("$nope")]);

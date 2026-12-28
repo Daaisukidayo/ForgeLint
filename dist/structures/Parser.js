@@ -2,44 +2,49 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Parser = void 0;
 exports.flatten = flatten;
-const text_1 = require("../functions/text");
+const text_1 = require("../utils/text");
 const types_1 = require("../types");
-/** ForgeScript names are letters and digits. */
+/** Function names start with a letter and may contain digits. */
 const WORD = /[A-Za-z][A-Za-z0-9]*/y;
-/** @returns The calls and all calls nested in them, in code order. */
+/** Recover a misspelled name after a bracket, e.g. $@[a]b]pnig. */
+const EXTRA_BRACKETS = /(?:[a-zA-Z0-9]*\])+(?=[a-zA-Z])/y;
+/** Returns all calls, including nested calls, in source order. */
 function flatten(calls) {
     return calls.flatMap((call) => [call, ...flatten(call.fields.flatMap((field) => field.calls))]);
 }
-/**
- * Reads ForgeScript and doesn't stop at the first problem.
- * Code that compiles comes out as the calls and fields the ForgeScript compiler makes.
- */
+/** Parses ForgeScript and collects syntax problems without stopping at the first error. */
 class Parser {
     code;
     registry;
     escaped;
     index = 0;
+    // Avoid searching the same line again after a count modifier with an unknown function
+    noCountMatchBefore = 0;
     findings = [];
-    /** `suggest` is the slow part: a name gets it once. */
+    /** Keep one spelling suggestion per unknown name during parsing. */
     guesses = new Map();
     constructor(code, registry, escaped) {
         this.code = code;
         this.registry = registry;
         this.escaped = escaped;
     }
-    /** @param escaped How an escaped `]` is written where the code lives, e.g. `\\]` in a JavaScript string. */
+    /**
+     * Parses a code block using the supplied function registry.
+     * @param escaped The escape sequence to suggest for a literal closing bracket.
+     * @returns The top-level calls and syntax problems.
+     */
     static parse(code, registry, escaped = "\\]") {
         const parser = new Parser(code, registry, escaped);
         return { calls: parser.top(), findings: parser.findings };
     }
     top() {
         const calls = [];
-        // text `[`s: the `]` closing one isn't stray
+        // Track literal opening brackets so matched pairs remain valid text
         let open = 0;
         while (this.index < this.code.length) {
             const char = this.code[this.index];
             if (char === "\\") {
-                // `\]` closes a text `[`
+                // An escaped closing bracket can complete a literal pair
                 if (this.code[this.index + 1] === "]" && open)
                     open--;
                 this.index += 2;
@@ -57,25 +62,25 @@ class Parser {
                 if (open)
                     open--;
                 else {
-                    this.find(types_1.Rule.strayBracket, this.index, this.index + 1, `This ] closes nothing and is printed as text (if that's intended, escape it: ${this.escaped})`);
+                    this.find(types_1.Rule.strayBracket, this.index, this.index + 1, `Unmatched ] is printed as text (escape it: ${this.escaped})`);
                 }
             }
             this.index++;
         }
         return calls;
     }
-    /** At a `$`: reads the call, or reports an unknown name and steps over the `$`. */
-    call() {
+    /** Parses a function call or advances past an unrecognized dollar sign. */
+    call(nested = false) {
         const start = this.index;
         let index = start + 1;
-        // `$!fn` gives no output, `$#fn` fails silently, `$@[...]fn` counts
+        // Read the output, error and count modifiers in ForgeScript order
         const negated = this.code[index] === "!";
         if (negated)
             index++;
         const silent = this.code[index] === "#";
         if (silent)
             index++;
-        const countEnd = this.countEnd(index);
+        const countEnd = this.countEnd(index, nested);
         const count = countEnd === -1 ? null : this.code.slice(index, countEnd);
         if (count)
             index = countEnd;
@@ -87,7 +92,8 @@ class Parser {
                 this.unknown(start, index + word.length, word);
             else
                 this.misordered(start);
-            this.index = start + 1;
+            // A separator is one token even when the function name is unknown
+            this.index = count && word ? index : start + 1;
             return null;
         }
         const { fn, spelling } = match;
@@ -118,7 +124,7 @@ class Parser {
             return call;
         }
         if (fn.brackets === undefined) {
-            this.find(types_1.Rule.unexpectedBrackets, nameEnd, nameEnd + 1, `Function ${spelling} takes no arguments (this [ and what follows is printed as text)`);
+            this.find(types_1.Rule.unexpectedBrackets, nameEnd, nameEnd + 1, `Function ${spelling} takes no arguments (ForgeScript prints the brackets and their contents as text)`);
             return call;
         }
         call.open = nameEnd;
@@ -133,18 +139,18 @@ class Parser {
             if (char === "]")
                 call.close = this.index++;
             else
-                this.find(types_1.Rule.unclosedBracket, start, nameEnd + 1, `${spelling}[ is never closed (add a ])`, true);
+                this.find(types_1.Rule.unclosedBracket, start, nameEnd + 1, `Function ${spelling} is missing a closing bracket ]`, true);
             break;
         }
         call.end = Math.min(this.index, this.code.length);
         this.tooMany(call);
         return call;
     }
-    /** Reads a field up to its `;` or `]` and stops there. */
+    /** Reads an argument up to its separator or closing bracket. */
     field(owner) {
         const start = this.index;
         const calls = [];
-        // text `[`s. A `]` closes the function anyway
+        // An unescaped closing bracket ends the call even after a literal opening bracket
         let open = 0;
         let text = "";
         while (this.index < this.code.length) {
@@ -163,11 +169,12 @@ class Parser {
                 break;
             }
             if (char === "$") {
-                const call = this.call();
+                const at = this.index;
+                const call = this.call(true);
                 if (call)
                     calls.push(call);
                 else
-                    text += "$";
+                    text += this.code.slice(at, this.index);
                 continue;
             }
             if (char === "[")
@@ -177,16 +184,13 @@ class Parser {
         }
         return { start, end: Math.min(this.index, this.code.length), calls, literal: calls.length ? null : text };
     }
-    /**
-     * At a `$` with no function right after `!`, `#` and `@[...]` in that order.
-     * Reports them in another order, or an `@[` without a `]` and a function name after it on its line.
-     */
+    /** Reports incomplete or incorrectly ordered modifiers. */
     misordered(start) {
         let index = start + 1;
         let negated = "";
         let silent = "";
         let count = "";
-        for (;;) {
+        while (true) {
             const char = this.code[index];
             if (char === "!" || char === "#") {
                 if (char === "!")
@@ -206,59 +210,64 @@ class Parser {
         const word = WORD.exec(this.code)?.[0] ?? "";
         const match = this.registry.match(this.code, index);
         if (match && index > start + 1) {
-            // what forgescript reads. The glued rest is the other problem
+            // Report any trailing text separately from the incorrect modifier order
             const name = match.spelling.slice(1);
-            this.find(types_1.Rule.modifierOrder, start, index + match.length, `${this.code.slice(start, index)}${name} is printed as text (ForgeScript reads $!, $# and $@[...] only in this order, write $${negated}${silent}${count}${name})`);
+            this.find(types_1.Rule.modifierOrder, start, index + match.length, `${this.code.slice(start, index)}${name} is printed as text (for the correct modifier order, write $${negated}${silent}${count}${name})`);
             if (word.length > match.length)
                 this.glued(start, index, word, match, false);
         }
         else if (word && index > start + 1) {
-            // printed as text either way, the name is what to fix
+            // Resolve the unknown function name before suggesting a modifier order
             this.unknown(start, index + word.length, word, undefined, false);
         }
         else if (count || this.code.startsWith("@[", index)) {
             const line = this.code.indexOf("\n", start);
-            this.find(types_1.Rule.modifierOrder, start, line === -1 ? this.code.length : line, "$@[...] is printed as text (it needs its ] and the function name right after it, on the same line)");
+            this.find(types_1.Rule.modifierOrder, start, line === -1 ? this.code.length : line, "$@[...] is printed as text (place the closing ] and the function name on the same line)");
         }
     }
-    /**
-     * ForgeScript's `@\[(.*?)\]` grows up to the first `]` on the line with a function name right after it: `$@[a]b]ping` counts by `a]b`.
-     * @returns Right after that `]`, else after the first one on the line. `-1` if there's none on the line.
-     */
-    countEnd(index) {
+    /** ForgeScript ends the separator at the first ] followed by a registered name on the same line. */
+    countEnd(index, nested = false) {
         if (!this.code.startsWith("@[", index))
             return -1;
-        const line = this.code.indexOf("\n", index + 2);
-        const stop = line === -1 ? this.code.length : line;
         let first = -1;
-        for (let close = this.code.indexOf("]", index + 2); close !== -1 && close < stop; close = this.code.indexOf("]", close + 1)) {
-            if (this.registry.match(this.code, close + 1))
-                return close + 1;
+        let at = index + 2;
+        for (; at < this.code.length; at++) {
+            const char = this.code[at];
+            if (char === "\n" || char === "\r" || char === "\u2028" || char === "\u2029")
+                break;
+            if (char !== "]")
+                continue;
             if (first === -1)
-                first = close + 1;
+                first = at + 1;
+            if (at < this.noCountMatchBefore)
+                break;
+            if (this.registry.match(this.code, at + 1))
+                return at + 1;
         }
-        return first;
+        this.noCountMatchBefore = Math.max(this.noCountMatchBefore, at);
+        // A later ] can close the enclosing call when the nested name is unknown
+        if (first === -1 || nested)
+            return first;
+        EXTRA_BRACKETS.lastIndex = first;
+        return EXTRA_BRACKETS.test(this.code) ? EXTRA_BRACKETS.lastIndex : first;
     }
-    /** ForgeScript won't compile fields past the last argument. */
+    /** Flags excess fields before ForgeScript attempts to compile them. */
     tooMany(call) {
         const { fn } = call;
         if (fn.loose || fn.args.some((arg) => arg.rest) || call.fields.length <= fn.args.length)
             return;
         this.find(types_1.Rule.tooManyArguments, call.separators[fn.args.length - 1] ?? call.open, call.close ?? call.end, `Function ${call.spelling} takes at most ${(0, text_1.plural)(fn.args.length, "argument")}, got ${call.fields.length} (usage: ${(0, text_1.signature)(fn, call.spelling)})`, true);
     }
-    /**
-     * At a name longer than the function it starts with. `$getUserVar` without ForgeDB is `$get` and `UserVar`, which won't compile
-     * (`$get` needs brackets). `$pingms` is `$ping` and `ms`, and runs fine, probably on purpose.
-     * @param fatal Whether ForgeScript compiles it as a function. Modifiers in the wrong order make it text.
-     */
+    /** Distinguishes partial matches such as `$pingms` from invalid calls that require brackets. */
     glued(start, index, word, match, fatal) {
         if (match.fn.brackets)
             return this.unknown(start, index + word.length, word, match.spelling, fatal);
         this.find(types_1.Rule.gluedName, start, index + word.length, `$${word} reads as ${match.spelling} followed by "${word.slice(match.length)}" (if you meant another function, is its extension installed?)`);
     }
     /**
-     * @param read The function ForgeScript reads instead, glued to the rest. It needs brackets.
-     * @param fatal Whether ForgeScript won't compile it.
+     * Reports an unknown name with a spelling suggestion or extension hint.
+     * @param read A registered prefix that would require brackets.
+     * @param fatal Whether the call prevents compilation.
      */
     unknown(start, end, word, read, fatal = !!read) {
         const name = `$${word}`;

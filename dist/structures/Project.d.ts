@@ -1,66 +1,69 @@
-import { IForgeLintConfig, IProblem } from "../types";
+import type { IForgeLintConfig, IProblem } from "../types";
 import { FunctionRegistry } from "./FunctionRegistry";
+/** Lint results and optional formatting changes for a source file or generated block. */
 export interface IFileReport {
-    /** Absolute. */
+    /** The absolute source path, or an empty string for code without a file. */
     path: string;
-    /** Relative to the root, `/`-separated. */
+    /** The display path relative to the project root or a command label. */
     file: string;
-    /** With the file's offsets, lines and columns. */
+    /** Problems with offsets and positions relative to this file or code block. */
     problems: IProblem[];
-    /** The codes in it. */
+    /** The number of code blocks checked. */
     codes: number;
-    /** The file with its codes formatted, if that changes something. */
+    /** The updated file contents, present only when formatting changes the file. */
     formatted?: string;
 }
-/** A bot's files, checked together. */
+/** Discovers and checks ForgeScript code across a project. */
 export declare class Project {
     readonly config: IForgeLintConfig;
-    /** What failed to load. Shown, not fatal. */
+    /** Nonfatal warnings from loading extensions and function modules. */
     readonly notes: string[];
     private readonly keys;
     private loaded;
-    /** Set with `loaded`. */
+    /** Argument helpers initialized alongside the function registry. */
     private forge;
-    /** What a command's `type` can be, set with `loaded`. `undefined` means unchecked: the events of ForgeScript itself couldn't be read. */
+    /** Available command events. Event validation requires a loaded set of built-in events. */
     private events?;
-    /** ForgeScript's version, set with `loaded`. */
+    /** The version used for compatibility checks. */
     private version?;
-    /** Absolute. */
+    /** The absolute project root. */
     readonly root: string;
     /**
-     * @param root What config paths are relative to. Defaults to the current folder.
-     * @throws On a bad config.
+     * Creates a project with the supplied configuration.
+     * @param root Base directory for configuration paths. Defaults to the working directory.
+     * @throws If the configuration is invalid.
      */
     constructor(config?: IForgeLintConfig, root?: string);
-    /** @returns How many files it wrote. */
+    /** Writes modified files and returns the number of files updated. */
     static write(reports: IFileReport[]): number;
     /**
-     * The functions code can call, minus the ones the files define: the extensions', ForgeScript's and the config's. Loaded once.
-     * @throws If ForgeScript isn't installed.
+     * The cached registry of built-in, extension and configured functions.
+     * @throws If the project does not have ForgeScript installed.
      */
     get functions(): FunctionRegistry;
     /**
-     * @param paths Defaults to the config's `include`, otherwise the root.
-     * @returns Every file to check, absolute and sorted.
-     * @throws If a path doesn't exist.
+     * Discovers JavaScript and TypeScript source files.
+     * @param paths Paths to scan. Defaults to the configured include paths or project root.
+     * @returns Sorted, unique absolute file paths.
+     * @throws If a requested path does not exist.
      */
     files(paths?: string[]): string[];
     /**
-     * Lints and formats every file.
-     * @param paths Defaults to the config's `include`, otherwise the root.
-     * @param brackets Also escape each `]` a problem has a `fix` for, in `formatted`. The problems are then the fixed text's.
-     * @throws If a path doesn't exist or ForgeScript isn't installed.
+     * Checks files and computes formatting changes without writing to disk.
+     * @param paths Paths to check. Defaults to the configured include paths or project root.
+     * @param brackets Whether to escape misplaced closing brackets before reporting problems.
+     * @throws If a requested path or the ForgeScript package is missing.
      */
     check(paths?: string[], brackets?: boolean): IFileReport[];
     private scan;
     private codesIn;
-    /** @returns Whether the file is in a folder of the config's `functions`. */
+    /** Checks whether the file belongs to a configured custom function directory. */
     private inFunctions;
-    /** @param top Only here do `dist` and the like get skipped: `commands/docs` is fine. */
+    /** @param top Apply the default exclusions only at the root of each search. */
     private walk;
-    /** @returns Whether the config's `exclude` names it, by name or path. */
+    /** Matches configured exclusions by file name or project-relative path. */
     private excluded;
-    /** @param loader Returns why files failed. */
+    /** Collects loading failures without interrupting the remaining checks. */
     private load;
 }
 //# sourceMappingURL=Project.d.ts.map

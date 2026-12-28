@@ -1,4 +1,4 @@
-// unbalanced brackets
+// Unescaped and missing closing brackets
 module.exports = {
     name: "links",
     type: "messageCreate",

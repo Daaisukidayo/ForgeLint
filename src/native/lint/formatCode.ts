@@ -1,27 +1,26 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { loadedFunctions } from "../../functions/loaded"
+import { loadedFunctions } from "../../functions/loadedFunctions"
 import { Formatter } from "../../structures/Formatter"
 
 export default new NativeFunction({
     name: "$formatCode",
     version: "1.0.0",
-    description: "Returns the formatted code, with function names in their declared case and nested lines indented",
+    description: "Returns the formatted ForgeScript code",
     unwrap: true,
     brackets: true,
     args: [
         {
             name: "code",
-            description: "The code to format",
-            type: ArgType.String,
-            required: true,
+            description: "The ForgeScript code to format",
             rest: false,
+            required: true,
+            type: ArgType.String,
         },
         {
             name: "indent",
-            description:
-                "Spaces per indent level, a positive whole number. Defaults to the indent the code uses, otherwise 4",
-            type: ArgType.Number,
+            description: "The number of spaces per indentation level, detected from the code if omitted",
             rest: false,
+            type: ArgType.Number,
             check: (indent: number) => Number.isInteger(indent) && indent > 0,
         },
     ],

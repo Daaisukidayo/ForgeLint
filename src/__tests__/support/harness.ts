@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { after } from "node:test"
-import { Formatter, FunctionRegistry, Linter, Project, RuleSettings, fromCustom } from "../.."
+import { Formatter, FunctionRegistry, Linter, Project, type RuleSettings, fromCustom } from "../.."
 
-/** The repository. Tests use its ForgeScript. */
+/** The repository root containing the ForgeScript installation used by tests. */
 export const ROOT = join(__dirname, "..", "..", "..")
 
 export const EXAMPLE = join(ROOT, "example")
@@ -14,12 +14,12 @@ registry.add(fromCustom({ name: "greet", params: ["name"] }, "test"))
 
 export const lint = (code: string, rules?: RuleSettings) => new Linter(registry, rules).lint(code)
 
-/** @returns The broken rules, in code order. */
+/** @returns Rule identifiers in source order. */
 export const rulesIn = (code: string, rules?: RuleSettings) => lint(code, rules).map((problem) => problem.rule)
 
 export const format = (code: string, indent?: number | "tab") => new Formatter(registry, indent).format(code)
 
-/** Temporary folders, removed after the file. */
+/** Temporary test directories removed after the suite finishes. */
 const made: string[] = []
 
 after(() => {
@@ -28,7 +28,7 @@ after(() => {
 
 /**
  * @param files Maps a path to its content.
- * @returns A temporary folder with them, inside the repository for its ForgeScript to be found.
+ * @returns A temporary project inside the repository so it can resolve ForgeScript.
  */
 export function folder(files: Record<string, string>) {
     const parent = join(ROOT, ".test-tmp")

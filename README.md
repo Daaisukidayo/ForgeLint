@@ -1,208 +1,203 @@
-<div align="center">
-
 # ForgeLint
 
-Lints and formats ForgeScript code. Catches unknown functions, wrong argument counts and unbalanced brackets before your bot runs them.
+A linter and formatter for [ForgeScript](https://github.com/tryforge/ForgeScript) with support for custom functions, extensions and editor integrations.
 
 <a href="https://github.com/Daaisukidayo/ForgeLint/"><img src="https://img.shields.io/github/package-json/v/Daaisukidayo/ForgeLint/main?label=forge.lint&color=5c16d4" alt="forge.lint"></a>
 <a href="https://github.com/tryforge/ForgeScript/"><img src="https://img.shields.io/github/package-json/v/tryforge/ForgeScript/main?label=@tryforge/forgescript&color=5c16d4" alt="@tryforge/forgescript"></a>
 <a href="https://discord.gg/yFW5Ju6JP8"><img src="https://img.shields.io/discord/997899472610795580?logo=discord" alt="Discord"></a>
 
-</div>
+---
+
+## Features
+
+- Detect unknown functions, invalid arguments and misplaced brackets.
+- Check command events and variable usage before your bot logs in.
+- Format nested calls and restore the declared casing of function names.
+- Configure rules for a project or disable individual checks inline.
+- Check unsaved editor buffers with `forge.lint/core`.
 
 ---
 
 ## Contents
 
 1. [Installation](#installation)
-2. [Rules](#rules)
-3. [Turning rules off](#turning-rules-off)
-4. [Formatting](#formatting)
-5. [Config](#config)
-6. [As an extension](#as-an-extension)
-7. [In an editor](#in-an-editor)
-8. [Caveats](#caveats)
+2. [Setup](#setup)
+   1. [Command Line](#command-line)
+   2. [ForgeScript Extension](#forgescript-extension)
+3. [Usage](#usage)
+   1. [Linting](#linting)
+   2. [Formatting](#formatting)
+   3. [Disabling Rules](#disabling-rules)
+4. [Configuration](#configuration)
+5. [Functions](#functions)
+6. [Editor Integration](#editor-integration)
+7. [Limitations](#limitations)
+8. [License](#license)
 
-<h3 align="center">Installation</h3><hr>
+---
 
-```bash
-npm i -D forge.lint
-```
+## Installation
 
-It needs **ForgeScript** and **Node.js 22** or newer. Run it in your bot's folder:
+The CLI and the extension require **Node.js 22** or later and **ForgeScript 2.0.0** or later. Install ForgeLint in your bot's project.
 
-```bash
-npx forgelint          # checks the code
-npx forgelint init     # creates a config file
-npx forgelint --help   # lists the options
-```
-
-```
-commands/daily.js
-  5:40  error    Function $let takes at most 2 arguments, got 3 (usage: $let[key;value])  too-many-arguments
-  6:9   error    Unknown function with name $sendMesage (did you mean $sendMessage?)  unknown-function
-
-✗ 2 errors (0.75 s)
-```
-
-On an error it exits with code 1. This keeps a broken bot from starting (in the package.json file):
-
-```json
-"scripts": { "start": "forgelint && node index.js" }
-```
-
-<h3 align="center">Rules</h3><hr>
-
-| Rule | Default | |
+| Release | CLI only | Bot extension |
 |---|---|---|
-| **`unknown-function`** | error | `$sendMesage`, or `$getUserVar` without ForgeDB. |
-| **`unknown-event`** | error | `type: "messageCreat"`: the command never runs. |
-| **`duplicate-command`** | warning | Two `messageCreate` commands answer to `ping` by name or alias: a message runs both. |
-| **`glued-name`** | warning | `$pingms` runs `$ping` and prints `ms`. |
-| **`too-many-arguments`** | error | `$get[a;b]`. The code won't compile. |
-| **`too-few-arguments`** | error | `$addField[Coins]`. |
-| **`missing-brackets`** | error | `$get` without brackets. The code won't compile. |
-| **`unexpected-brackets`** | warning | `$ping[x]`: `[x]` is printed as text. |
-| **`unclosed-bracket`** | error | `$footer[text` without a `]`. The code won't compile. |
-| **`unescaped-bracket`** | error | `$description[[Docs](url)]`: the first `]` closes `$description`. |
-| **`stray-bracket`** | warning | A `]` that closes nothing. |
-| **`modifier-order`** | error | `$#!fn` instead of `$!#fn`. The bot prints it as text. |
-| **`ignored-modifier`** | warning | `$!if[...]`: `$if` ignores `$!` and `$@[...]`. `$!@[,]fn`: `$!` drops what `$@[...]` would count. |
-| **`invalid-argument`** | error | `$round[abc]`, `$sendMessage[;hi]`, a time, e.g. `1 hour`. |
-| **`invalid-condition`** | error | `1=1` or `a==b&&c==d`: never true or never false. |
-| **`condition-spaces`** | warning | `$if[$get[x] == 1;...]`: `==` compares the spaces too. |
-| **`misplaced-else`** | error | `$if[...;a]$else[b]`: outside `$ifx`, `$else` always runs. |
-| **`unreachable-code`** | warning | Code after `$stop`. |
-| **`interpolated-code`** | warning | `$get${x}`: problems touching a `${...}` become this one warning on it. |
-| **`misplaced-statement`** | error | `$break` outside a loop, `$return` outside a function. The bot stops the command with an error. |
-| **`unused-variable`** | warning | `$let[coins;5]` that nothing reads. |
-| **`undefined-variable`** | warning | `$get[coins]` without `$let[coins;...]`. |
-| **`deprecated`** | warning | A deprecated function. |
-| **`function-case`** | info | `$authorid` instead of `$authorID`. |
+| Stable | `npm i -D forge.lint` | `npm i forge.lint` |
+| Development | `npm i -D github:Daaisukidayo/ForgeLint#dev` | `npm i github:Daaisukidayo/ForgeLint#dev` |
 
-<h3 align="center">Turning rules off</h3><hr>
+Development builds may include breaking changes. If you only need the [editor API](#editor-integration), you can use it without installing ForgeScript.
 
-For every file, in the config:
+## Setup
+
+### Command Line
+
+Run ForgeLint from your project directory. A configuration file is optional.
+
+```bash
+npx forgelint
+```
+
+For example, the following typo in a command produces a suggestion with the file, line and column.
 
 ```js
-rules: { "function-case": "off", "glued-name": "error" }
+module.exports = {
+    name: "ping",
+    type: "messageCreate",
+    code: `$sendMesage[$channelID;Pong!]`
+}
 ```
 
-In code, with `$c`:
-
-```
-$c[forgelint-disable-next-line unknown-function]
-$runtimeFunction
-
-$c[forgelint-disable]
-...all rules off until...
-$c[forgelint-enable]
-
-$pingms $c[forgelint-disable-line glued-name]
+```text
+commands/ping.js
+  4:12  error    Unknown function with name $sendMesage (did you mean $sendMessage?)  unknown-function
 ```
 
-Without rule names, a directive applies to every rule.
+Change `$sendMesage` to `$sendMessage` and run the check again. To check the project before starting your bot, add a start script to `package.json`.
 
-<h3 align="center">Formatting</h3><hr>
-
-```bash
-npx forgelint --fix            # formats files in place, then checks them
-npx forgelint --fix-brackets   # also escapes each ] that closes a function too early or closes nothing
-npx forgelint --check          # also fails on unformatted files
+```json
+{
+    "scripts": {
+        "start": "forgelint && node index.js"
+    }
+}
 ```
 
-The formatter fixes the case of function names, indents lines that start with a function, `;` or `]`, and removes trailing whitespace. Lines that start with text stay as written.
+### ForgeScript Extension
 
-```
-$LET[roll;$randomNumber[1;7]]         $let[roll;$randomNumber[1;7]]
-$if[$get[roll]==6;                    $if[$get[roll]==6;
-$title[Six!]                    →         $title[Six!]
-    $COLOR[Gold]                          $color[Gold]
-  ;                                   ;
-        $title[You rolled]                $title[You rolled]
-      ]                               ]
-```
-
-<h3 align="center">Config</h3><hr>
-
-ForgeLint checks the `code:` strings in `.js` and `.ts` files. It reads the functions of ForgeScript, of the extensions in your `package.json` and of your files.
-
-The config is `forgelint.config.js` (or `.cjs`, `.mjs`) in the current folder or a folder above it, up to the folder with `package.json`. Paths in it are relative to its folder. Every option is optional.
-
-| Option | |
-|---|---|
-| **`include`** | Files and folders to check. Defaults to the config's folder. |
-| **`exclude`** | Names or paths to skip, e.g. `["tests", "src/legacy"]`. Add compiled output outside `dist` and `build`, e.g. `out`: its commands would count twice. |
-| **`properties`** | Keys that hold ForgeScript code. Defaults to `["code"]`. |
-| **`functions`** | Folders with custom functions. ForgeLint runs their `.js` files and reads the `.ts` ones in `include`. |
-| **`natives`** | Folders with your `NativeFunction`s. ForgeLint runs their `.js` files and reads the `.ts` ones in `include`. |
-| **`extensions`** | Extensions to read functions and events from. Defaults to every dependency that depends on ForgeScript. |
-| **`known`** | Functions ForgeLint can't find, e.g. `["$swordPrice"]`. They are never reported as unknown. |
-| **`rules`** | `"error"`, `"warning"`, `"info"` or `"off"` for each rule. |
-| **`indent`** | Spaces per indent level, or `"tab"`. Defaults to the indent the code uses. |
-| **`alignToKey`** | Indents code one level under `code:`. Defaults to `true`. |
-
-<h3 align="center">As an extension</h3><hr>
-
-Checks every command, slash command and custom function right before the bot logs in.
+Register ForgeLint in the client's `extensions` array. It checks commands, slash commands and custom functions immediately before login.
 
 ```js
 const { ForgeClient } = require("@tryforge/forgescript")
 const { ForgeLint } = require("forge.lint")
 
 const client = new ForgeClient({
-    extensions: [
-      new ForgeLint({ rules: { "function-case": "off" } }),
-      // ...
-    ],
-    // ...
+    intents: ["Guilds", "GuildMessages", "MessageContent"],
+    events: ["messageCreate"],
+    prefixes: ["!"],
+    extensions: [new ForgeLint({ stopOnError: true })]
 })
+
+client.commands.add({
+    name: "ping",
+    type: "messageCreate",
+    code: `Pong! $ping ms`
+})
+
+client.login(process.env.DISCORD_TOKEN)
 ```
 
-| Option | |
+Set `DISCORD_TOKEN` and enable the Message Content intent to try `!ping`.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `check` | `boolean` | `true` | Run automatic checks before login. |
+| `stopOnError` | `boolean` | `false` | Reject login when an automatic check fails or reports errors. Warnings allow login. |
+| `rules` | `RuleSettings` | `{}` | Override individual rule severities. |
+
+The extension uses the options passed to `new ForgeLint()`. The CLI reads its own configuration file.
+
+## Usage
+
+### Linting
+
+```bash
+npx forgelint commands
+npx forgelint --config ./bot/forgelint.config.js
+npx forgelint --json
+npx forgelint --help
+```
+
+The CLI exits with status `1` if it finds an error or cannot complete the check. Warnings and informational messages alone produce status `0`. Use `--json` to read results from stdout. ForgeLint sends module loading warnings to stderr.
+
+### Formatting
+
+| Command | Behavior |
 |---|---|
-| **`check`** | Checks the code before logging in. Defaults to `true`. |
-| **`stopOnError`** | On errors, `client.login()` rejects. Warnings don't count. Defaults to `false`. |
-| **`rules`** | Same as in the config. |
+| `npx forgelint --check` | Also fail if any file needs formatting. |
+| `npx forgelint --fix` | Format files in place and check the updated code. |
+| `npx forgelint --fix-brackets` | Format files and escape misplaced closing brackets. |
 
-| Function | |
-|---|---|
-| **`$lintCode[code;output?]`** | Returns the problems as JSON, or as text when `output` is `text`. |
-| **`$formatCode[code;indent?]`** | Returns the formatted code. |
-| **`$isCodeValid[code]`** | Returns `true` if the code has no errors. |
+Review bracket fixes before committing. Escaping a bracket changes how ForgeScript parses the surrounding text. The [formatting guide](guides/formatting.md) shows examples.
 
-ForgeScript runs the code in these arguments before the function gets it. Pass the code through a variable or `$message`, or wrap it in `$escapeCode`: `$lintCode[$escapeCode[$let[a;1]]]`.
+### Disabling Rules
 
-<h3 align="center">In an editor</h3><hr>
+Use a `$c` directive to disable a check for one line.
 
-`forge.lint/core` works without ForgeScript and without files, e.g. in an editor extension or a browser. Give it the functions from `metadata/functions.json` of ForgeScript and of each extension. The second argument of `fromMetadata` is the package, `"ForgeScript"` for ForgeScript itself:
+```text
+$c[forgelint-disable-next-line unknown-function -- Registered at runtime]
+$dailyReward
+```
+
+See the [rules guide](guides/rules.md) for all rule names, default severities and directive scopes.
+
+## Configuration
+
+ForgeLint supports all standard JavaScript and TypeScript file extensions for CommonJS and ES modules. By default, it checks strings assigned to the `code` property.
+
+Run `npx forgelint init` to create `forgelint.config.js`. Paths are relative to the configuration directory.
 
 ```js
-const { Formatter, FunctionRegistry, Linter, checkScript, fromMetadata } = require("forge.lint/core")
-
-// metadata/functions.json of a repository
-async function metadata(repo) {
-    const res = await fetch(`https://raw.githubusercontent.com/tryforge/${repo}/main/metadata/functions.json`)
-    if (!res.ok) throw new Error(`Could not load the functions of ${repo} (HTTP ${res.status})`)
-    return res.json()
+module.exports = {
+    include: ["commands", "functions"],
+    functions: "./functions",
+    rules: { "function-case": "off", "glued-name": "error" }
 }
-
-async function main() {
-    const functions = new FunctionRegistry([
-        ...(await metadata("ForgeScript")).map((data) => fromMetadata(data, "ForgeScript")),
-        ...(await metadata("ForgeDB")).map((data) => fromMetadata(data, "@tryforge/forge.db")),
-    ])
-
-    // a file's content
-    const text = "module.exports = { name: 'ping', type: 'messageCreate', code: `$sendMesage[Pong]` }"
-    const { problems, edits } = checkScript(text, new Linter(functions), new Formatter(functions))
-}
-
-// no network, or no such repository
-main().catch(console.error)
 ```
 
-<h3 align="center">Caveats</h3><hr>
+> [!NOTE]
+> The CLI checks code without starting the bot. Loading configuration, extension and function modules can execute JavaScript. Run ForgeLint in projects you trust.
 
-- **`]` closes a function.** In text, escape it as `\]`, which is `\\]` in a JavaScript string.
-- **Only code written as a string is checked.** `code: makeCode()` is skipped. The CLI also skips the `${...}` parts of template strings.
+The [configuration guide](guides/configuration.md) covers file discovery, exclusions, custom functions and every available option.
+
+## Functions
+
+Register the extension to use these functions, even when automatic checks are disabled.
+
+| Function | Alias | Description |
+|---|---|---|
+| `$lintCode[code;output?]` | — | Returns problems as JSON by default. Use `text` for one line per problem. |
+| `$formatCode[code;indent?]` | — | Returns formatted code. An explicit indentation level must be a positive integer. |
+| `$isCodeValid[code]` | `$isValidCode` | Returns `true` when the code contains no linting errors. |
+
+> [!WARNING]
+> ForgeScript evaluates nested functions before passing their results to ForgeLint. Wrap inline code in `$escapeCode` to check or format it without executing it.
+
+```text
+$lintCode[$escapeCode[$let[coins;5]];text]
+```
+
+If the code is already stored as text, pass it directly with `$message` or `$get[code]`.
+
+## Editor Integration
+
+Use `forge.lint/core` to check text without a running client, filesystem access or a ForgeScript installation. Supply function metadata for the packages your editor supports. The [integration guide](guides/integration.md) includes a working example and describes the result format.
+
+## Limitations
+
+- The CLI checks individual string literals. It skips interpolated templates, concatenations and generated values such as `makeCode()`.
+- The extension checks the actual code registered on the client, including generated values.
+- Variable checks may skip code that accesses variables dynamically. The [rules guide](guides/rules.md) explains when this happens.
+
+## License
+
+ForgeLint is licensed under [GPL-3.0-only](https://github.com/Daaisukidayo/ForgeLint/blob/dev/LICENSE).

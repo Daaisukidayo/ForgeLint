@@ -1,4 +1,4 @@
-// conditions & modifiers ForgeScript reads differently than they look
+// Incorrect condition syntax, modifiers and variable names
 module.exports = {
     name: "rank",
     type: "messageCreate",

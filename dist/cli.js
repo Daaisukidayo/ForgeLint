@@ -5,44 +5,52 @@ const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const node_url_1 = require("node:url");
 const packages_1 = require("./functions/packages");
-const text_1 = require("./functions/text");
-const structures_1 = require("./structures");
+const text_1 = require("./utils/text");
+const Project_1 = require("./structures/Project");
+const Reporter_1 = require("./structures/Reporter");
 const types_1 = require("./types");
 const CONFIG = "forgelint.config.js";
-/** Looked for in this order. */
+/** Search order for configuration files within a directory. */
 const CONFIGS = [CONFIG, "forgelint.config.cjs", "forgelint.config.mjs"];
-const HELP = `Usage: forgelint [paths...] [--fix] [--fix-brackets] [--check] [--json] [--config <file>]
-       forgelint init
+const HELP = `ForgeLint
 
-Checks the ForgeScript in your bot without running it: unknown functions,
-wrong argument counts, unbalanced brackets and more.
-Paths default to the config's include, else the config's folder.
+Lint and format ForgeScript code.
 
-  --fix            Formats the code in place, then checks it
-  --fix-brackets   Like --fix, and escapes each ] that closes a function too early or closes nothing
-  --check          Also fails if a file isn't formatted
-  --json           Prints the problems as JSON
-  --config <file>  Config file, default ${CONFIG}, .cjs or .mjs here or in a folder above
-  init             Creates ${CONFIG}
-  --help           Shows this`;
+Usage:
+  forgelint [paths...] [options]
+  forgelint init [--config <file>]
+
+Commands:
+  init              Create ${CONFIG} or the file specified by --config
+
+Options:
+  --fix             Format files in place and check the result
+  --fix-brackets    Format files and escape misplaced closing brackets
+  --check           Fail if any file requires formatting
+  --json            Print linting results as JSON
+  --config <file>   Use a specific configuration file
+  -h, --help        Display this help message
+
+Without paths, ForgeLint checks the configured include paths or the project directory.
+ForgeLint loads configuration and function modules without starting the bot.`;
 const EXAMPLE_CONFIG = `/** @type {import("forge.lint").IForgeLintConfig} */
 const config = {
-    // files and folders with your commands, events and custom functions
+    // Include files and directories containing commands, events and custom functions
     include: ["."],
 
-    // folders you pass to ForgeClient as \`functions\`. ForgeLint runs their .js files and reads the .ts ones in include
+    // Load custom functions from the same directory used by ForgeClient.
+    // ForgeLint executes JavaScript modules and scans TypeScript sources in include
     // functions: "./functions",
 
-    // functions ForgeLint can't find in your files, e.g. ones whose names are built in code.
-    // They are never reported as unknown
+    // Register functions whose names are generated at runtime
     // known: ["$swordPrice"],
 
-    // "error", "warning", "info" or "off" for each rule
+    // Set individual rules to "error", "warning", "info" or "off"
     // rules: { "function-case": "off" },
 }
 
 `;
-/** @returns The first config from `from` up to its project's root, the folder with its package.json. */
+/** Searches for configuration files up to the nearest package root. */
 function findConfig(from) {
     const top = (0, packages_1.projectRoot)(from);
     for (let dir = from;; dir = (0, node_path_1.dirname)(dir)) {
@@ -53,24 +61,23 @@ function findConfig(from) {
 }
 /**
  * Runs `forgelint init`.
- * @param option The `--config` path. Defaults to `forgelint.config.js` in the current folder.
+ * @param option The `--config` path. Defaults to `forgelint.config.js` in the working directory.
  */
 function init(option) {
     const path = (0, node_path_1.resolve)(option ?? CONFIG);
     const existing = option ? ((0, node_fs_1.existsSync)(path) ? path : undefined) : findConfig(process.cwd());
     if (existing) {
-        console.log(`  kept    ${(0, node_path_1.relative)(process.cwd(), existing)}, it already exists`);
+        console.log(`Configuration file ${(0, node_path_1.relative)(process.cwd(), existing)} already exists`);
     }
     else {
-        // ESM has no `module.exports`. A .mjs is always ESM, a .cjs never
         const esm = path.endsWith(".mjs") || (!path.endsWith(".cjs") && (0, packages_1.isModule)((0, node_path_1.dirname)(path)));
         (0, node_fs_1.writeFileSync)(path, EXAMPLE_CONFIG + (esm ? "export default config\n" : "module.exports = config\n"), "utf8");
-        console.log(`  created ${(0, node_path_1.relative)(process.cwd(), path)}`);
+        console.log(`Created ${(0, node_path_1.relative)(process.cwd(), path)}`);
     }
-    console.log("\nThen run: npx forgelint");
+    console.log("\nRun npx forgelint to check your project");
     return 0;
 }
-/** @returns Files with problems or unformatted ones, as JSON. */
+/** Serializes files with linting problems or pending formatting changes. */
 const toJSON = (reports) => JSON.stringify(reports
     .filter((report) => report.problems.length || report.formatted !== undefined)
     .map(({ file, problems, formatted }) => ({
@@ -79,8 +86,8 @@ const toJSON = (reports) => JSON.stringify(reports
     problems: problems.map(text_1.brief),
 })), null, 2);
 /**
- * @returns The exit code: 1 on an error, or on an unformatted file with `--check`.
- * @throws On a bad option or a missing config or path.
+ * Returns status 1 for errors or for unformatted files when checking formatting.
+ * @throws If an option is invalid or a requested file is missing.
  */
 async function main(args) {
     if (args.includes("--help") || args.includes("-h")) {
@@ -95,49 +102,48 @@ async function main(args) {
         if (arg === "--config" || arg.startsWith("--config=")) {
             option = arg === "--config" ? args[++i] : arg.slice("--config=".length);
             if (!option || option.startsWith("--"))
-                throw new Error("Option --config is missing its file (see forgelint --help)");
+                throw new Error("Option --config requires a file path");
         }
         else if (["--fix", "--fix-brackets", "--check", "--json"].includes(arg))
             flags.add(arg);
         else if (arg.startsWith("--"))
-            throw new Error(`Unknown option with name ${arg} (see forgelint --help)`);
+            throw new Error(`Unknown option ${arg} (run forgelint --help for available options)`);
         else
             positional.push(arg);
     }
     if (positional[0] === "init")
         return init(option);
-    // resolved before the cwd changes
+    // Resolve explicit paths before switching to the configuration directory
     const paths = positional.map((path) => (0, node_path_1.resolve)(path));
     const path = option ? (0, node_path_1.resolve)(option) : findConfig(process.cwd());
     if (path && !(0, node_fs_1.existsSync)(path))
-        throw new Error(`Config file ${path} does not exist`);
-    // custom functions may use paths relative to the bot's folder
+        throw new Error(`Configuration file ${path} does not exist`);
+    // Custom functions may depend on the working directory of the bot
     const root = path ? (0, node_path_1.dirname)(path) : process.cwd();
     process.chdir(root);
     let config = {};
     if (path) {
-        // `import` instead of `require`. ESM loads on every Node 22 too. A CommonJS config comes as `default`
+        // Handle default exports from both CommonJS and ES modules
         const imported = await import((0, node_url_1.pathToFileURL)(path).href);
         const loaded = imported.default ?? imported;
         config = loaded.default ?? loaded;
     }
-    // timed from here
-    const reporter = new structures_1.Reporter();
-    const project = new structures_1.Project(config, root);
+    const reporter = new Reporter_1.Reporter();
+    const project = new Project_1.Project(config, root);
     const check = flags.has("--check");
     const brackets = flags.has("--fix-brackets");
     let reports = project.check(paths, brackets);
     let fixed = 0;
     if (brackets || flags.has("--fix")) {
-        fixed = structures_1.Project.write(reports);
-        // positions moved
+        fixed = Project_1.Project.write(reports);
+        // Formatting may change source positions
         if (fixed)
             reports = project.check(paths);
     }
     const failed = reports.some((report) => report.problems.some((problem) => problem.severity === types_1.Severity.error)) ||
         (check && reports.some((report) => report.formatted !== undefined));
     if (flags.has("--json")) {
-        // stdout stays plain JSON
+        // Keep stdout available for machine-readable results
         for (const note of project.notes)
             console.error(note);
         console.log(toJSON(reports));

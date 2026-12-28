@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fromArgCall = fromArgCall;
 exports.fromNative = fromNative;
 exports.fromCustom = fromCustom;
+exports.fromDefinition = fromDefinition;
 const forgescript_1 = require("@tryforge/forgescript");
+const FunctionRegistry_1 = require("../structures/FunctionRegistry");
 const metadata_1 = require("./metadata");
-/** @param type An `ArgType`, or its name. */
+/** Resolves numeric and string argument types. */
 const typeName = (type, argTypes) => (typeof type === "number" ? argTypes[type] : typeof type === "string" ? type : undefined) ?? "String";
 const fromArg = (arg, argTypes) => ({
     name: arg.name,
@@ -13,32 +14,35 @@ const fromArg = (arg, argTypes) => ({
     rest: !!arg.rest,
     condition: !!arg.condition,
     type: typeName(arg.type, argTypes),
-    // forgescript looks values up by key
+    // ForgeScript resolves enum values by key
     enum: arg.enum ? Object.keys(arg.enum).filter((key) => arg.enum[key] !== undefined) : undefined,
 });
 /**
- * Runs an `Arg.requiredString(...)` read from a file with the bot's ForgeScript `Arg`, for default names and types to match.
- * @returns `null` if `Arg` has no such helper or it throws.
+ * Evaluates a recognized argument helper with the project's ForgeScript implementation.
+ * @returns The normalized argument, or `null` if the helper is unavailable or fails.
  */
 function fromArgCall(call, Arg, argTypes) {
     const helper = Arg[call.method];
     if (typeof helper !== "function")
         return null;
     try {
-        // an enum it got is `undefined` here: its values just aren't checked
+        // Skip enum validation when the helper arguments cannot be resolved
         return fromArg(helper.apply(Arg, call.values), argTypes);
     }
     catch {
         return null;
     }
 }
-/** @param argTypes The `ArgType` of the ForgeScript it's built with. Defaults to ForgeLint's. */
+/**
+ * Converts a native function definition into a registry entry.
+ * @param argTypes The argument types of the ForgeScript version used by the provider.
+ */
 function fromNative(data, source, argTypes = forgescript_1.ArgType) {
     return (0, metadata_1.fromMetadata)({ ...data, args: data.args?.map((arg) => fromArg(arg, argTypes)) }, source);
 }
 /**
- * A custom function.
- * @param argTypes The `ArgType` of the ForgeScript it's for. Defaults to ForgeLint's.
+ * Converts a custom function and its parameters into a registry entry.
+ * @param argTypes The argument types of the ForgeScript version used by the provider.
  */
 function fromCustom(data, source, argTypes = forgescript_1.ArgType) {
     const params = Array.isArray(data.params) ? data.params : [];
@@ -61,9 +65,34 @@ function fromCustom(data, source, argTypes = forgescript_1.ArgType) {
         deprecated: false,
         description: "Custom function",
         source,
-        // it gets a copy of the caller's variables
+        // Custom functions inherit a copy of the caller's variables
         opaque: true,
         code: typeof data.code === "string" ? data.code : undefined,
     };
+}
+/** Registers a name without a signature when the arguments cannot be resolved. */
+function fromDefinition(definition, source, forge) {
+    const { name, kind, brackets, params, firstParamCondition, code } = definition;
+    if (kind === "native") {
+        const aliases = definition.aliases ?? [];
+        const args = definition.args?.map((arg) => ("method" in arg ? fromArgCall(arg, forge.Arg, forge.ArgType) : arg));
+        if (brackets === null || !args || !args.every((arg) => arg !== null)) {
+            return { ...FunctionRegistry_1.FunctionRegistry.loose(name, source, brackets === null ? false : brackets), aliases };
+        }
+        return {
+            name,
+            aliases,
+            brackets,
+            args,
+            // ForgeScript disables argument unwrapping for functions without arguments
+            unwrap: !!definition.unwrap && args.length > 0,
+            deprecated: !!definition.deprecated,
+            description: "",
+            source,
+        };
+    }
+    if (params === null || brackets === null)
+        return FunctionRegistry_1.FunctionRegistry.loose(name, source, brackets ?? false);
+    return fromCustom({ name, params, brackets: brackets ?? undefined, firstParamCondition, code }, source, forge.ArgType);
 }
 //# sourceMappingURL=convert.js.map

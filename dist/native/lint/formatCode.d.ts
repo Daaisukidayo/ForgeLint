@@ -2,14 +2,14 @@ import { ArgType, NativeFunction } from "@tryforge/forgescript";
 declare const _default: NativeFunction<[{
     name: string;
     description: string;
-    type: ArgType.String;
-    required: true;
     rest: false;
+    required: true;
+    type: ArgType.String;
 }, {
     name: string;
     description: string;
-    type: ArgType.Number;
     rest: false;
+    type: ArgType.Number;
     check: (indent: number) => boolean;
 }], true>;
 export default _default;

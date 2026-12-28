@@ -1,4 +1,4 @@
-// a variable nothing reads
+// The bonus variable is never used
 module.exports = {
     name: "balance",
     type: "messageCreate",

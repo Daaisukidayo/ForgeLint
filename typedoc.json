@@ -1,0 +1,18 @@
+{
+    "$schema": "https://typedoc.org/schema.json",
+    "entryPoints": ["./src/index.ts"],
+    "alwaysCreateEntryPointModule": false,
+    "projectDocuments": ["./guides/*.md"],
+    "out": "./docs",
+    "displayBasePath": ".",
+    "disableGit": true,
+    "excludeExternals": true,
+    "gitRevision": "dev",
+    "sourceLinkTemplate": "https://github.com/Daaisukidayo/ForgeLint/blob/{gitRevision}/{path}#L{line}",
+    "excludeInternal": true,
+    "treatWarningsAsErrors": true,
+    "sourceLinkExternal": true,
+    "markdownLinkExternal": true,
+    "hideGenerator": true,
+    "favicon": "https://github.com/Daaisukidayo.png"
+}

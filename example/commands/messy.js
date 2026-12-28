@@ -1,4 +1,4 @@
-// works, but npx forgelint --fix tidies it
+// Run npx forgelint --fix to format this command
 module.exports = {
     name: "dice",
     type: "messageCreate",

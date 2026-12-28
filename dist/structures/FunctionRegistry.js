@@ -1,19 +1,19 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.FunctionRegistry = void 0;
-const text_1 = require("../functions/text");
-const keyOf = (name) => (name.startsWith("$") ? name : `$${name}`).toLowerCase();
-/** The functions code can call. Names match in any case, and the longest one wins. */
+const text_1 = require("../utils/text");
+const getFunctionKey = (name) => (name.startsWith("$") ? name : `$${name}`).toLowerCase();
+/** Resolves functions and aliases case-insensitively, preferring the longest match. */
 class FunctionRegistry {
     /** Maps a lowercased name or alias to its entry. */
     entries = new Map();
-    /** Name lengths without the `$`, longest first. `null` means recount. */
+    /** Distinct name lengths in descending order. Rebuilt after registration changes. */
     lengths = null;
     constructor(fns = []) {
         for (const fn of fns)
             this.add(fn);
     }
-    /** A function known by name only, its arguments aren't checked. `brackets` works as in `IFunctionInfo`. */
+    /** Creates a registry entry without a known argument signature. */
     static loose(name, source, brackets = false) {
         return {
             name: name.startsWith("$") ? name : `$${name}`,
@@ -25,27 +25,27 @@ class FunctionRegistry {
             description: "",
             source,
             loose: true,
-            // what it runs is unknown too
+            // A name alone cannot describe access to the caller's variables
             opaque: true,
         };
     }
     /**
-     * The first function of a name stays.
-     * @param override Replace it instead. Custom functions replace natives.
-     * @returns Whether it got added.
+     * Registers a function and its available aliases.
+     * @param override Whether to replace an existing function with the same name.
+     * @returns Whether the function was added to the registry.
      */
     add(fn, override = false) {
-        const key = keyOf(fn.name);
+        const key = getFunctionKey(fn.name);
         const taken = this.entries.get(key);
-        if (taken && keyOf(taken.fn.name) === key) {
+        if (taken && getFunctionKey(taken.fn.name) === key) {
             if (!override)
                 return false;
             this.remove(taken.fn);
         }
         this.entries.set(key, { fn, spelling: fn.name });
         for (const alias of fn.aliases) {
-            if (!this.entries.has(keyOf(alias)))
-                this.entries.set(keyOf(alias), { fn, spelling: alias });
+            if (!this.entries.has(getFunctionKey(alias)))
+                this.entries.set(getFunctionKey(alias), { fn, spelling: alias });
         }
         this.lengths = null;
         return true;
@@ -55,13 +55,13 @@ class FunctionRegistry {
             if (entry.fn === fn)
                 this.entries.delete(key);
     }
-    /** @param name With or without the `$`, in any case. Aliases work. */
+    /** Looks up a name or alias with or without the leading dollar sign. */
     get(name) {
-        return this.entries.get(keyOf(name))?.fn;
+        return this.entries.get(getFunctionKey(name))?.fn;
     }
     /**
-     * @param index Right after the `$` and its `!`, `#` or `@[...]`.
-     * @returns The longest function whose name starts there.
+     * Finds the longest registered name or alias at the given position.
+     * @param index The offset immediately after the dollar sign and any modifiers.
      */
     match(code, index) {
         this.lengths ??= [...new Set([...this.entries.keys()].map((key) => key.length - 1))].sort((a, b) => b - a);
@@ -74,11 +74,11 @@ class FunctionRegistry {
         }
         return null;
     }
-    /** Every function once. */
+    /** All registered functions, with each function listed once. */
     get functions() {
         return [...new Set([...this.entries.values()].map((entry) => entry.fn))];
     }
-    /** @returns The closest name or alias, if it's close enough to be a typo. */
+    /** Suggests the closest name or alias when the input resembles a known function. */
     suggest(name) {
         const key = (0, text_1.closest)(name, this.entries.keys());
         return key && this.entries.get(key).spelling;

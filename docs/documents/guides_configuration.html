@@ -1,0 +1,143 @@
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>guides\configuration | forge.lint</title><link rel="icon" href="https://github.com/Daaisukidayo.png"/><meta name="description" content="Documentation for forge.lint"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">forge.lint</a>
+<div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
+<ul role="listbox" id="tsd-search-results"></ul>
+<div id="tsd-search-status" aria-live="polite" aria-atomic="true">
+<div>Preparing search index...</div></div></dialog><a href="#" class="tsd-widget menu" id="tsd-toolbar-menu-trigger" data-toggle="menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-menu"></use></svg></a></div></header>
+<div class="container container-main">
+<div class="col-content">
+<div class="tsd-page-title">
+<ul class="tsd-breadcrumb" aria-label="Breadcrumb">
+<li><a href="" aria-current="page">guides\configuration</a></li></ul></div>
+<div class="tsd-panel tsd-typography"><h1 id="configuration" class="tsd-anchor-link">Configuration<a href="#configuration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h1>
+<p>Run <code>npx forgelint init</code> in the bot directory to create a configuration file. ForgeLint keeps an existing file intact.</p>
+<ol>
+<li><a href="#file-discovery">File Discovery</a></li>
+<li><a href="#project-options">Project Options</a></li>
+<li><a href="#function-discovery">Function Discovery</a></li>
+<li><a href="#rule-settings">Rule Settings</a></li>
+</ol>
+<h2 id="file-discovery" class="tsd-anchor-link">File Discovery<a href="#file-discovery" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>To use a different file, pass the same <code>--config</code> path to both <code>init</code> and the check.</p>
+<pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-2">init</span><span class="hl-1"> </span><span class="hl-6">--config</span><span class="hl-1"> </span><span class="hl-2">./lint.config.js</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-6">--config</span><span class="hl-1"> </span><span class="hl-2">./lint.config.js</span>
+</code><button type="button">Copy</button></pre>
+
+<p>ForgeLint searches the working directory and its parents up to the nearest directory containing <code>package.json</code>. In each directory it checks <code>forgelint.config.js</code> first, then its CommonJS and ES module variants. The generated file uses the module syntax of the project or the explicitly selected file.</p>
+<p>Relative paths in the configuration resolve from its directory. Explicit CLI paths resolve from the directory where you run the command and replace <code>include</code> for that run. Without a configuration file, the working directory is the project root.</p>
+<p>When scanning a directory, ForgeLint skips <code>node_modules</code>, hidden entries and TypeScript declaration files. It also skips <code>dist</code>, <code>build</code>, <code>docs</code> and <code>coverage</code> at the top level of each search. A nested directory such as <code>commands/docs</code> is still scanned.</p>
+<h2 id="project-options" class="tsd-anchor-link">Project Options<a href="#project-options" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Omit any setting to use its default. Each list accepts a single string or an array of strings.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>include</code></td>
+<td>String or list</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Files and directories to check.</td>
+</tr>
+<tr>
+<td><code>exclude</code></td>
+<td>String or list</td>
+<td><code>[]</code></td>
+<td>Additional names or relative paths to skip during directory searches.</td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td>String or list</td>
+<td><code>[&quot;code&quot;]</code></td>
+<td>Properties containing ForgeScript strings.</td>
+</tr>
+<tr>
+<td><code>functions</code></td>
+<td>String or list</td>
+<td><code>[]</code></td>
+<td>Directories containing custom functions.</td>
+</tr>
+<tr>
+<td><code>natives</code></td>
+<td>String or list</td>
+<td><code>[]</code></td>
+<td>Directories containing native functions.</td>
+</tr>
+<tr>
+<td><code>extensions</code></td>
+<td>String or list</td>
+<td>Automatic</td>
+<td>Extension packages that provide functions and events.</td>
+</tr>
+<tr>
+<td><code>known</code></td>
+<td>String or list</td>
+<td><code>[]</code></td>
+<td>Function names to recognize without a signature.</td>
+</tr>
+<tr>
+<td><code>rules</code></td>
+<td><code>RuleSettings</code></td>
+<td><code>{}</code></td>
+<td>Overrides for the <a href="guides_rules.html">default rule severities</a>.</td>
+</tr>
+<tr>
+<td><code>indent</code></td>
+<td>Positive integer or <code>&quot;tab&quot;</code></td>
+<td>Automatic</td>
+<td>Indentation per level. See <a href="guides_formatting.html">formatting</a>.</td>
+</tr>
+<tr>
+<td><code>alignToKey</code></td>
+<td><code>boolean</code></td>
+<td><code>true</code></td>
+<td>Indent code relative to its property.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="js"><span class="hl-6">const</span><span class="hl-1"> { </span><span class="hl-7">defineConfig</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.lint&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-3">module</span><span class="hl-1">.</span><span class="hl-3">exports</span><span class="hl-1"> = </span><span class="hl-0">defineConfig</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-4">include:</span><span class="hl-1"> [</span><span class="hl-2">&quot;commands&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;functions&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;natives&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-4">exclude:</span><span class="hl-1"> [</span><span class="hl-2">&quot;tests&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;commands/legacy&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-4">properties:</span><span class="hl-1"> [</span><span class="hl-2">&quot;code&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;onError&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-4">functions:</span><span class="hl-1"> </span><span class="hl-2">&quot;./functions&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-4">natives:</span><span class="hl-1"> </span><span class="hl-2">&quot;./natives&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-4">known:</span><span class="hl-1"> [</span><span class="hl-2">&quot;$dailyReward&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-4">rules:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-2">&quot;function-case&quot;</span><span class="hl-4">:</span><span class="hl-1"> </span><span class="hl-2">&quot;info&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">        </span><span class="hl-2">&quot;unused-variable&quot;</span><span class="hl-4">:</span><span class="hl-1"> </span><span class="hl-2">&quot;warning&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">        </span><span class="hl-2">&quot;glued-name&quot;</span><span class="hl-4">:</span><span class="hl-1"> </span><span class="hl-2">&quot;error&quot;</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">    </span><span class="hl-4">indent:</span><span class="hl-1"> </span><span class="hl-8">4</span><br/><span class="hl-1">})</span>
+</code><button type="button">Copy</button></pre>
+
+<p>An exclusion such as <code>tests</code> matches that name anywhere. A path such as <code>commands/legacy</code> matches that directory and its descendants. Use forward slashes in these paths. If your compiler writes to a directory such as <code>out</code>, exclude it to avoid checking the generated files alongside their sources.</p>
+<h2 id="function-discovery" class="tsd-anchor-link">Function Discovery<a href="#function-discovery" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>ForgeLint discovers installed dependencies that declare ForgeScript and reads their native functions and event handlers. Use <code>extensions</code> to select specific packages. Set it to <code>[]</code> to disable automatic extension discovery.</p>
+<pre><code class="js"><span class="hl-3">module</span><span class="hl-1">.</span><span class="hl-3">exports</span><span class="hl-1"> = {</span><br/><span class="hl-1">    </span><span class="hl-4">extensions:</span><span class="hl-1"> [</span><span class="hl-2">&quot;@tryforge/forge.db&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;forge.timers&quot;</span><span class="hl-1">]</span><br/><span class="hl-1">}</span>
+</code><button type="button">Copy</button></pre>
+
+<p>ForgeLint loads <code>.js</code> modules in configured function directories. It can also extract declarations from source files in <code>include</code> without executing those files. Include your TypeScript sources so their declarations are available to the linter.</p>
+<p>Use <code>known</code> for functions generated at runtime. The leading dollar sign is optional. ForgeLint recognizes these names without validating their arguments.</p>
+<div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="../assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
+Loading a configuration file, an extension module or a JavaScript function can run its top-level code. Use the <a href="guides_integration.html">editor API</a> with supplied metadata to inspect source text without loading project modules.</p>
+</div>
+<h2 id="rule-settings" class="tsd-anchor-link">Rule Settings<a href="#rule-settings" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Set a rule to <code>&quot;error&quot;</code>, <code>&quot;warning&quot;</code>, <code>&quot;info&quot;</code> or <code>&quot;off&quot;</code>. A setting changes the severity for that rule throughout the project. Use <a href="guides_rules.html#inline-directives">inline directives</a> for individual exceptions.</p>
+<p>To apply the same rules to a ForgeScript client, pass the overrides to <code>new ForgeLint({ rules })</code> when registering the extension.</p>
+</div></div>
+<div class="col-sidebar">
+<div class="page-menu">
+<div class="tsd-navigation settings">
+<details class="tsd-accordion"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>Settings</h3></summary>
+<div class="tsd-accordion-details">
+<div class="tsd-filter-visibility"><span class="settings-label">Member Visibility</span>
+<ul id="tsd-filter-options">
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-protected" name="protected"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Protected</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-inherited" name="inherited" checked/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Inherited</span></label></li></ul></div>
+<div class="tsd-theme-toggle"><label class="settings-label" for="tsd-theme">Theme</label><select id="tsd-theme"><option value="os">OS</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div></details></div>
+<details open class="tsd-accordion tsd-page-navigation"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>On This Page</h3></summary>
+<div class="tsd-accordion-details"><a href="#configuration"><span>Configuration</span></a>
+<ul>
+<li><a href="#file-discovery"><span>File <wbr/>Discovery</span></a></li>
+<li><a href="#project-options"><span>Project <wbr/>Options</span></a></li>
+<li><a href="#function-discovery"><span>Function <wbr/>Discovery</span></a></li>
+<li><a href="#rule-settings"><span>Rule <wbr/>Settings</span></a></li></ul></div></details></div>
+<div class="site-menu">
+<nav class="tsd-navigation"><a href="../modules.html">forge.lint</a>
+<ul class="tsd-small-nested-navigation" id="tsd-nav-container">
+<li>Loading...</li></ul></nav></div></div></div><footer></footer>
+<div class="overlay"></div></body></html>

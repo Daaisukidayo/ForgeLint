@@ -1,4 +1,4 @@
-// a custom function: $greet[name]
+// The custom function $greet accepts a name
 module.exports = {
     name: "greet",
     params: ["name"],

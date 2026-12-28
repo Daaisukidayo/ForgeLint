@@ -1,7 +1,7 @@
-import { bold, cyan, green, grey, red, yellow } from "../functions/paint"
-import { plural } from "../functions/text"
+import { bold, cyan, green, grey, red, yellow } from "../utils/colors"
+import { plural } from "../utils/text"
 import { Rule, Severity } from "../types"
-import { IFileReport } from "./Project"
+import type { IFileReport } from "./Project"
 
 const COLORS: Record<Severity, (text: string) => string> = {
     [Severity.error]: red,
@@ -9,17 +9,17 @@ const COLORS: Record<Severity, (text: string) => string> = {
     [Severity.info]: cyan,
 }
 
-/** Prints problems by file, then a summary. */
+/** Prints linting problems grouped by file and a summary of the results. */
 export class Reporter {
     private readonly started = performance.now()
 
-    /** @param write Defaults to `console.log`. */
+    /** @param write Receives each line of output. Defaults to `console.log`. */
     public constructor(private readonly write: (line: string) => void = (line) => console.log(line)) {}
 
     /**
-     * The header, every file, then the summary.
-     * @param functions How many are known.
-     * @returns How many errors there are.
+     * Prints the complete lint report.
+     * @param functions The number of registered functions.
+     * @returns The number of errors reported.
      */
     public print(reports: IFileReport[], functions: number, notes: string[] = [], formatting = false, fixed = 0) {
         const codes = reports.reduce((sum, report) => sum + report.codes, 0)
@@ -29,20 +29,21 @@ export class Reporter {
         return this.summary(reports, formatting, fixed)
     }
 
+    /** Prints the number of files, code blocks and registered functions. */
     public start(files: number, codes: number, functions: number) {
         this.write(
-            `${bold(cyan("ForgeLint"))}  ${plural(codes, "code")} in ${plural(files, "file")}, ${plural(functions, "function")} known`
+            `${bold(cyan("ForgeLint"))}  ${plural(codes, "code block")} in ${plural(files, "file")}, ${plural(functions, "registered function")}`
         )
     }
 
-    /** @param notes What failed to load. */
+    /** Prints warnings collected while loading project dependencies. */
     public notes(notes: string[]) {
         for (const note of notes) this.write(grey(`  ${note}`))
     }
 
     /**
-     * Prints nothing for a clean file.
-     * @param formatting Also say if it isn't formatted.
+     * Prints a file with reported problems or pending formatting changes.
+     * @param formatting Whether to include formatting status.
      */
     public file(report: IFileReport, formatting = false) {
         const unformatted = formatting && report.formatted !== undefined
@@ -57,14 +58,14 @@ export class Reporter {
             this.write(`  ${grey(at)}  ${COLORS[severity](severity.padEnd(7))}  ${message}  ${grey(rule)}`)
         }
 
-        if (unformatted) this.write(`  ${yellow("not formatted")}  ${grey("forgelint --fix formats it")}`)
+        if (unformatted) this.write(`  ${yellow("not formatted")}  ${grey("Run forgelint --fix to format this file")}`)
     }
 
     /**
-     * Counts and time.
-     * @param formatting Count unformatted files too.
-     * @param fixed Files `--fix` formatted.
-     * @returns How many errors there are.
+     * Prints problem counts and elapsed time.
+     * @param formatting Whether to count unformatted files.
+     * @param fixed The number of files formatted in place.
+     * @returns The total number of errors reported.
      */
     public summary(reports: IFileReport[], formatting = false, fixed = 0) {
         const problems = reports.flatMap((report) => report.problems)
@@ -74,7 +75,7 @@ export class Reporter {
         const seconds = grey(`(${((performance.now() - this.started) / 1000).toFixed(2)} s)`)
 
         this.write("")
-        if (fixed) this.write(green(`Formatted ${plural(fixed, "file")}.`))
+        if (fixed) this.write(green(`Formatted ${plural(fixed, "file")}`))
 
         if (!problems.length && !unformatted) {
             this.write(`${green("✓ No problems")} ${seconds}`)
@@ -88,9 +89,8 @@ export class Reporter {
         if (unformatted) parts.push(yellow(`${plural(unformatted, "file")} not formatted`))
 
         this.write(`${errors || unformatted ? red("✗") : yellow("!")} ${parts.join(", ")} ${seconds}`)
-        // of the rules, `--fix` only fixes the case of names
         if (!fixed && problems.some((problem) => problem.rule === Rule.functionCase)) {
-            this.write(grey("forgelint --fix fixes the function-case ones"))
+            this.write(grey("Run forgelint --fix to correct function name casing"))
         }
         return errors
     }
