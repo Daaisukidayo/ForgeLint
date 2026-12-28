@@ -154,14 +154,14 @@
 </tr>
 </tbody>
 </table>
-<p>Review bracket fixes before committing. Escaping a bracket changes how ForgeScript parses the surrounding text. The <a href="documents/guides_formatting.html">formatting guide</a> shows examples.</p>
+<p>Review bracket fixes before committing. Escaping a bracket changes how ForgeScript parses the surrounding text. The <a href="documents/formatting.html">formatting guide</a> shows examples.</p>
 <h3 id="disabling-rules" class="tsd-anchor-link">Disabling Rules<a href="#disabling-rules" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>Use a <code>$c</code> directive to disable a check for one line.</p>
 <pre><code class="text">$c[forgelint-disable-next-line unknown-function -- Registered at runtime]
 $dailyReward
 </code><button type="button">Copy</button></pre>
 
-<p>See the <a href="documents/guides_rules.html">rules guide</a> for all rule names, default severities and directive scopes.</p>
+<p>See the <a href="documents/rules.html">rules guide</a> for all rule names, default severities and directive scopes.</p>
 <h2 id="configuration" class="tsd-anchor-link">Configuration<a href="#configuration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>ForgeLint supports all standard JavaScript and TypeScript file extensions for CommonJS and ES modules. By default, it checks strings assigned to the <code>code</code> property.</p>
 <p>Run <code>npx forgelint init</code> to create <code>forgelint.config.js</code>. Paths are relative to the configuration directory.</p>
@@ -171,7 +171,7 @@ $dailyReward
 <div class="tsd-alert tsd-alert-note"><div class="tsd-alert-title"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertNote"></use></svg><span>Note</span></div><p>
 The CLI checks code without starting the bot. Loading configuration, extension and function modules can execute JavaScript. Run ForgeLint in projects you trust.</p>
 </div>
-<p>The <a href="documents/guides_configuration.html">configuration guide</a> covers file discovery, exclusions, custom functions and every available option.</p>
+<p>The <a href="documents/configuration.html">configuration guide</a> covers file discovery, exclusions, custom functions and every available option.</p>
 <h2 id="functions" class="tsd-anchor-link">Functions<a href="#functions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Register the extension to use these functions, even when automatic checks are disabled.</p>
 <table>
@@ -208,12 +208,12 @@ ForgeScript evaluates nested functions before passing their results to ForgeLint
 
 <p>If the code is already stored as text, pass it directly with <code>$message</code> or <code>$get[code]</code>.</p>
 <h2 id="editor-integration" class="tsd-anchor-link">Editor Integration<a href="#editor-integration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Use <code>forge.lint/core</code> to check text without a running client, filesystem access or a ForgeScript installation. Supply function metadata for the packages your editor supports. The <a href="documents/guides_integration.html">integration guide</a> includes a working example and describes the result format.</p>
+<p>Use <code>forge.lint/core</code> to check text without a running client, filesystem access or a ForgeScript installation. Supply function metadata for the packages your editor supports. The <a href="documents/integration.html">integration guide</a> includes a working example and describes the result format.</p>
 <h2 id="limitations" class="tsd-anchor-link">Limitations<a href="#limitations" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
 <li>The CLI checks individual string literals. It skips interpolated templates, concatenations and generated values such as <code>makeCode()</code>.</li>
 <li>The extension checks the actual code registered on the client, including generated values.</li>
-<li>Variable checks may skip code that accesses variables dynamically. The <a href="documents/guides_rules.html">rules guide</a> explains when this happens.</li>
+<li>Variable checks may skip code that accesses variables dynamically. The <a href="documents/rules.html">rules guide</a> explains when this happens.</li>
 </ul>
 <h2 id="license" class="tsd-anchor-link">License<a href="#license" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>ForgeLint is licensed under <a href="https://github.com/Daaisukidayo/ForgeLint/blob/dev/LICENSE">GPL-3.0-only</a>.</p>

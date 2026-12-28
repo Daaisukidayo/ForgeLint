@@ -1,4 +1,4 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>guides\configuration | forge.lint</title><link rel="icon" href="https://github.com/Daaisukidayo.png"/><meta name="description" content="Documentation for forge.lint"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>configuration | forge.lint</title><link rel="icon" href="https://github.com/Daaisukidayo.png"/><meta name="description" content="Documentation for forge.lint"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
 <div class="tsd-toolbar-contents container"><a href="../index.html" class="title">forge.lint</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
@@ -8,7 +8,7 @@
 <div class="col-content">
 <div class="tsd-page-title">
 <ul class="tsd-breadcrumb" aria-label="Breadcrumb">
-<li><a href="" aria-current="page">guides\configuration</a></li></ul></div>
+<li><a href="" aria-current="page">configuration</a></li></ul></div>
 <div class="tsd-panel tsd-typography"><h1 id="configuration" class="tsd-anchor-link">Configuration<a href="#configuration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h1>
 <p>Run <code>npx forgelint init</code> in the bot directory to create a configuration file. ForgeLint keeps an existing file intact.</p>
 <ol>
@@ -83,13 +83,13 @@
 <td><code>rules</code></td>
 <td><code>RuleSettings</code></td>
 <td><code>{}</code></td>
-<td>Overrides for the <a href="guides_rules.html">default rule severities</a>.</td>
+<td>Overrides for the <a href="rules.html">default rule severities</a>.</td>
 </tr>
 <tr>
 <td><code>indent</code></td>
 <td>Positive integer or <code>&quot;tab&quot;</code></td>
 <td>Automatic</td>
-<td>Indentation per level. See <a href="guides_formatting.html">formatting</a>.</td>
+<td>Indentation per level. See <a href="formatting.html">formatting</a>.</td>
 </tr>
 <tr>
 <td><code>alignToKey</code></td>
@@ -111,10 +111,10 @@
 <p>ForgeLint loads <code>.js</code> modules in configured function directories. It can also extract declarations from source files in <code>include</code> without executing those files. Include your TypeScript sources so their declarations are available to the linter.</p>
 <p>Use <code>known</code> for functions generated at runtime. The leading dollar sign is optional. ForgeLint recognizes these names without validating their arguments.</p>
 <div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="../assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
-Loading a configuration file, an extension module or a JavaScript function can run its top-level code. Use the <a href="guides_integration.html">editor API</a> with supplied metadata to inspect source text without loading project modules.</p>
+Loading a configuration file, an extension module or a JavaScript function can run its top-level code. Use the <a href="integration.html">editor API</a> with supplied metadata to inspect source text without loading project modules.</p>
 </div>
 <h2 id="rule-settings" class="tsd-anchor-link">Rule Settings<a href="#rule-settings" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Set a rule to <code>&quot;error&quot;</code>, <code>&quot;warning&quot;</code>, <code>&quot;info&quot;</code> or <code>&quot;off&quot;</code>. A setting changes the severity for that rule throughout the project. Use <a href="guides_rules.html#inline-directives">inline directives</a> for individual exceptions.</p>
+<p>Set a rule to <code>&quot;error&quot;</code>, <code>&quot;warning&quot;</code>, <code>&quot;info&quot;</code> or <code>&quot;off&quot;</code>. A setting changes the severity for that rule throughout the project. Use <a href="rules.html#inline-directives">inline directives</a> for individual exceptions.</p>
 <p>To apply the same rules to a ForgeScript client, pass the overrides to <code>new ForgeLint({ rules })</code> when registering the extension.</p>
 </div></div>
 <div class="col-sidebar">
