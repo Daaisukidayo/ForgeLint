@@ -1,140 +1,99 @@
-import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { execFileSync, execSync, spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import prompt from "./prompt"
 
 const path = "./metadata"
-const fileName = join(path, "changelogs.json")
-
-function git(...args: string[]) {
-    const run = spawnSync("git", args, { encoding: "utf8" })
-    return run.status === 0 ? run.stdout.trim() : null
-}
-
-const shown = (...args: string[]) => {
-    execFileSync("git", args, { stdio: "inherit" })
-}
-
-const npm = (script: string, branch: string) => {
-    execFileSync(process.execPath, [process.env.npm_execpath!, "run", script], {
-        stdio: "inherit",
-        env: { ...process.env, DOCS_BRANCH: branch },
-    })
-}
-
-const commands = { git, shown, npm }
-
-export function parseMessage(input: string) {
-    let hide = false
-    const message = input
-        .trim()
-        .split(/\s+/)
-        .filter((word) => {
-            if (!/^--\w/.test(word)) return true
-            if (word.toLowerCase() !== "--hide") throw new Error(`${word} is not a valid flag.`)
-            hide = true
-            return false
-        })
-        .join(" ")
-
-    if (!message) throw new Error("Enter a commit message.")
-    return { message, hide }
-}
+if (!existsSync(path)) mkdirSync(path)
 
 async function main() {
-    if (!process.env.npm_execpath) throw new Error("Run this script through npm.")
+    let skip = false
 
-    const { message, hide } = parseMessage(await prompt("Please write the commit message: "))
-    const input = (await prompt("Write the branch name to push to (defaults to dev): ")).trim() || "dev"
-    commit(input, message, hide)
-}
+    const msg = (await prompt("Please write the commit message: "))
+        .replace(/(?<!\S)--(\w\S*)\s*/g, (_, flag: string) => {
+            const name = flag.toLowerCase()
 
-export function commit(input: string, message: string, hide: boolean, { git, shown, npm } = commands) {
-    const branch = git("check-ref-format", "--branch", input)
-    if (!branch) throw new Error(`${input} is not a valid branch name.`)
+            switch (name) {
+                case "hide": {
+                    skip = true
+                    break
+                }
 
-    const author = git("config", "user.name")
-    if (!author) throw new Error("Set user.name in the Git config.")
+                default: {
+                    throw new Error(`--${name} is not a valid flag.`)
+                }
+            }
 
-    const from = git("branch", "--show-current")
-    if (from === null) throw new Error("Could not read the current branch.")
+            return ""
+        })
+        .trim()
+    if (!msg) throw new Error("Enter a commit message.")
+
+    const branch = (await prompt("Write the branch name to push to (defaults to dev): ")).trim() || "dev"
+    const author = execSync("git config user.name").toString().trim()
+
+    const from = execSync("git branch --show-current").toString().trim()
     if (!from) throw new Error("Switch to a branch before committing.")
+    if (!execSync("git status --porcelain").length) throw new Error("There is nothing to commit.")
 
-    const status = git("status", "--porcelain")
-    if (status === null) throw new Error("Could not read the Git status.")
-    if (!status) throw new Error("There is nothing to commit.")
-    if (git("fetch", "origin") === null) throw new Error("Could not fetch origin.")
-
-    const local = git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`)
-    const remote = git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`)
-
-    if (local && remote && git("merge-base", "--is-ancestor", remote, local) === null) {
+    execSync("git fetch origin", { stdio: "inherit" })
+    const refs = execFileSync("git", ["branch", "-a", "--format=%(refname)", "--list", branch, `origin/${branch}`])
+        .toString()
+        .split("\n")
+        .filter(Boolean)
+    if (refs.length > 1 && execFileSync("git", ["rev-list", "-1", `${branch}..origin/${branch}`]).length) {
         throw new Error(`Branch ${branch} is behind origin/${branch}. Pull it first.`)
     }
 
-    // A switch keeps local package.json edits when both branches have the same manifest
-    const target = local || remote
-    const manifest =
-        from !== branch && target && git("diff", "--quiet", "HEAD", target, "--", "package.json") === null
-            ? git("show", `${target}:package.json`)
-            : readFileSync("package.json", "utf8")
-    if (!manifest) throw new Error(`Could not read package.json on ${branch}.`)
-    const { scripts, version } = JSON.parse(manifest)
-    for (const script of from === branch ? ["generate"] : ["compile", "generate"]) {
-        if (!scripts?.[script]) throw new Error(`Missing npm script "${script}" on ${branch}.`)
+    if (from !== branch) {
+        execFileSync("git", ["switch", ...(refs.length ? [] : ["-c"]), branch], { stdio: "inherit" })
     }
 
-    if (from !== branch) shown("switch", ...(local || remote ? [branch] : ["-c", branch]))
+    const fileName = join(path, "changelogs.json")
+    const index = execSync("git write-tree").toString().trim()
+    let changelog: string | undefined
 
-    let index: string | null = null
-    let restoreChangelog: (() => void) | undefined
     try {
-        index = git("write-tree")
-        if (!index) throw new Error("Resolve the merge conflicts first.")
+        if (from !== branch) execSync("npm run compile", { stdio: "inherit" })
 
-        const changelog = !hide && existsSync(fileName) ? readFileSync(fileName, "utf8") : undefined
-        const json: Record<string, object[]> = JSON.parse(changelog ?? "{}")
-        if (from !== branch) npm("compile", branch)
-        npm("generate", branch)
+        execFileSync("git", ["add", "."], { stdio: "inherit" })
+        process.env.DOCS_BRANCH = branch
+        execSync("npm run generate", { stdio: "inherit" })
 
-        if (!hide) {
-            restoreChangelog = () => {
-                if (changelog === undefined) rmSync(fileName, { force: true })
-                else writeFileSync(fileName, changelog, "utf8")
-            }
-            json[version] = [{ message, timestamp: new Date(), author }, ...(json[version] ?? [])]
-            mkdirSync(path, { recursive: true })
-            writeFileSync(fileName, JSON.stringify(json), "utf8")
+        if (!skip) {
+            const version = require("../../package.json").version
+            changelog = existsSync(fileName) ? readFileSync(fileName, "utf-8") : "{}"
+            const json: Record<string, object[]> = JSON.parse(changelog)
+            json[version] ??= []
+            json[version].unshift({
+                message: msg,
+                timestamp: new Date(),
+                author,
+            })
+            writeFileSync(fileName, JSON.stringify(json), "utf-8")
         }
 
-        shown("add", ".")
-        shown("commit", "-m", message)
+        execFileSync("git", ["add", "."], { stdio: "inherit" })
+        execFileSync("git", ["commit", "-m", msg], { stdio: "inherit" })
     } catch (error) {
         try {
-            restoreChangelog?.()
-        } catch (failure) {
-            console.error(`Could not restore ${fileName}.`, failure)
+            if (changelog !== undefined) writeFileSync(fileName, changelog, "utf-8")
+        } catch {
+            console.error(`Could not restore ${fileName}.`)
         }
-        if (index && git("read-tree", index) === null) console.error("Could not restore the Git index.")
+
+        if (spawnSync("git", ["read-tree", index]).status !== 0) console.error("Could not restore the staged files.")
         if (from !== branch) {
-            if (git("switch", from) === null) console.error(`Could not switch back to ${from}.`)
-            else if (!local && git("branch", "-d", branch) === null) console.error(`Could not delete branch ${branch}.`)
+            if (spawnSync("git", ["switch", from]).status !== 0) console.error(`Could not switch back to ${from}.`)
+            else if (!refs.length) spawnSync("git", ["branch", "-d", branch])
         }
         throw error
     }
 
-    try {
-        shown("push", "-u", "origin", branch)
-    } catch {
-        throw new Error(
-            `The commit is made, but the push to origin/${branch} failed. Run only the push again: git push -u origin ${branch}`
-        )
-    }
+    execFileSync("git", ["push", "-u", "origin", branch], { stdio: "inherit" })
 }
 
-if (require.main === module) {
-    main().catch((error) => {
-        console.error(error instanceof Error ? error.message : error)
-        process.exitCode = 1
-    })
-}
+main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error)
+    process.exitCode = 1
+})

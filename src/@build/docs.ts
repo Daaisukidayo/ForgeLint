@@ -1,16 +1,14 @@
-import { execFileSync } from "node:child_process"
-import { writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { execSync } from "node:child_process"
 import prompt from "./prompt"
 
 async function main() {
-    const branch =
-        process.env.DOCS_BRANCH ??
-        (process.stdin.isTTY ? await prompt("Write the branch name to use for docs (defaults to dev): ") : "")
-    const typedoc = join(dirname(require.resolve("typedoc/package.json")), "bin", "typedoc")
-    const revision = branch.trim() || "dev"
-    execFileSync(process.execPath, [typedoc, "--gitRevision", revision], { stdio: "inherit" })
-    writeFileSync("docs/revision.txt", revision + "\n")
+    let input = process.env.DOCS_BRANCH ?? ""
+    if (!input && process.stdin.isTTY) {
+        input = await prompt("Write the branch name to use for docs (defaults to dev): ")
+    }
+    const branch = input.trim() === "main" ? "main" : "dev"
+
+    execSync(`npx typedoc --gitRevision ${branch}`, { stdio: "inherit" })
 }
 
 main().catch((error) => {

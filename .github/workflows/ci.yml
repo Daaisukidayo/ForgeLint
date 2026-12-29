@@ -89,8 +89,10 @@ jobs:
           cache: npm
       - run: npm ci
 
-      - name: Regenerate documentation and metadata
-        run: DOCS_BRANCH="$(cat docs/revision.txt)" npm run docgen
+      - name: Generate files with the branch that the committed docs link to
+        run: |
+          if grep -qr "ForgeLint/blob/main/src/" docs/classes; then export DOCS_BRANCH=main; fi
+          npm run docgen
 
       - name: Check generated files
         run: |

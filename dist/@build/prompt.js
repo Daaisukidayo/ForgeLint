@@ -1,16 +1,15 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.default = prompt;
+exports.default = default_1;
 const node_process_1 = require("node:process");
-const promises_1 = require("node:readline/promises");
-/** Reads a single answer and releases the terminal even if the prompt is interrupted. */
-async function prompt(question) {
-    const input = (0, promises_1.createInterface)({ input: node_process_1.stdin, output: node_process_1.stdout });
-    try {
-        return await input.question(question);
-    }
-    finally {
-        input.close();
-    }
+const node_readline_1 = require("node:readline");
+async function default_1(q) {
+    const itf = (0, node_readline_1.createInterface)(node_process_1.stdin, node_process_1.stdout);
+    return new Promise((r) => {
+        itf.question(q, (input) => {
+            itf.close();
+            r(input);
+        });
+    });
 }
 //# sourceMappingURL=prompt.js.map

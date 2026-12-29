@@ -96,13 +96,13 @@ npm ci
 
 ## Documentation
 
-Edit JSDoc, native definitions, the README and the guides at their source. Run `npm run docgen` to regenerate `dist`, `docs` and `metadata`. The documentation prompt selects the branch for source links. Set `DOCS_BRANCH` to choose it in advance. Non-interactive runs default to `dev`. The generator records the selected branch in `docs/revision.txt` so CI can reproduce the links on pull requests.
+Edit JSDoc, native definitions, the README and the guides at their source. Run `npm run docgen` to regenerate `dist`, `docs` and `metadata`. The documentation prompt selects the branch for source links. Set `DOCS_BRANCH` to choose it in advance. Source links lead to `main` if you enter `main`, otherwise to `dev`. Non-interactive runs default to `dev`. CI reads the branch from the links in the committed `docs`.
 
 ## Pull Requests
 
 Run the type check, lint checks and tests. Review generated changes and describe any changes to diagnostics, configuration or compatibility. CI runs `npm run docgen` to check that generated files are up to date and inspects the npm package with `npm pack --dry-run`.
 
 > [!WARNING]
-> `npm run commit` formats and compiles the source, switches to the selected branch if needed and regenerates the documentation with links to that branch. It stages all changes, commits and pushes to `origin`. The `--hide` flag in the commit message skips the changelog entry only.
+> `npm run commit` formats and compiles the source, switches to the selected branch if needed and regenerates the documentation. Source links lead to `main` if you commit to `main`, otherwise to `dev`. It stages all changes, commits and pushes to `origin`. The `--hide` flag in the commit message skips the changelog entry only.
 
-If generation or the commit fails, the script attempts to restore the changelog and the Git index before switching back. Generated files and versions added to native definitions stay in the working tree, and the next run generates them again. They can prevent Git from switching back to the original branch. Check any reported recovery failures. If only the push fails, retry the push using the printed command.
+If generation or the commit fails, the script attempts to restore the changelog and the Git index before switching back. Generated files and versions added to native definitions stay in the working tree, and the next run generates them again. They can prevent Git from switching back to the original branch. Check any reported recovery failures. If only the push fails, the commit is already made. Run `git push -u origin <branch>` to retry the push.
