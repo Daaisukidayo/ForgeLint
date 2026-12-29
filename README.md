@@ -200,4 +200,4 @@ Use `forge.lint/core` to check text without a running client, filesystem access 
 
 ## License
 
-ForgeLint is licensed under [GPL-3.0-only](https://github.com/Daaisukidayo/ForgeLint/blob/dev/LICENSE).
+ForgeLint is licensed under [LGPL-3.0-or-later](https://github.com/Daaisukidayo/ForgeLint/blob/dev/LICENSE).
