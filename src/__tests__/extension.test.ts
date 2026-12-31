@@ -96,6 +96,33 @@ describe("ForgeLint extension", () => {
         )
     })
 
+    it("suggests bracket fixes only where ForgeScript removes the backslash", () => {
+        const source = 'module.exports = { name: "stray", type: "messageCreate", code: `a] $ping b]` }'
+        const root = folder({ "stray.js": source })
+        client.commands.load(relative(process.cwd(), root))
+
+        const report = lint.check(client).find((candidate) => candidate.file.endsWith("stray.js"))!
+        const at = source.indexOf("]")
+        assert.deepEqual(
+            report.problems.map(({ rule, fix }) => [rule, fix]),
+            [
+                [Rule.strayBracket, { start: at, end: at, text: "\\\\" }],
+                [Rule.strayBracket, undefined],
+            ]
+        )
+    })
+
+    it("infers the results of registered custom functions", () => {
+        client.functions.add({ name: "coinCount", code: "$return[$sum[1;2]]" })
+        client.commands.add({ name: "coins", type: "messageCreate", code: "$if[$coinCount;yes]" })
+
+        const report = lint.check(client).find((candidate) => candidate.file === "messageCreate command coins")!
+        assert.deepEqual(
+            report.problems.map((problem) => problem.rule),
+            [Rule.invalidCondition]
+        )
+    })
+
     it("reports dynamically generated code under the command label and source path", () => {
         const root = folder({
             "built.js":
@@ -196,6 +223,12 @@ describe("ForgeLint extension", () => {
     it("accepts inline code through $escapeCode and $esc", async () => {
         assert.equal(await run("$isCodeValid[$escapeCode[$pnig]]"), "false")
         assert.equal(await run("$isCodeValid[$esc[$ping]]"), "true")
+    })
+
+    it("preserves whitespace between custom function outputs in $formatCode", async () => {
+        client.functions.add({ name: "shout", params: ["text"], code: "$env[text]!" })
+        const code = "$description[$shout[a]\n$shout[b]]"
+        assert.equal(await run(`$formatCode[$escapeCode[${code}]]`), code)
     })
 
     it("requires a positive integer for the $formatCode indentation level", async () => {

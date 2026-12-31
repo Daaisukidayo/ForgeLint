@@ -40,6 +40,8 @@ function loadedFunctions() {
         const infos = functions.map((fn) => ({
             ...(0, convert_1.fromNative)(fn.data, fn.path?.startsWith(NATIVES) ? "ForgeScript" : "loaded"),
             opaque: opaque(fn),
+            // ForgeScript declares no output for custom functions, which have no path
+            ...(!fn.path && { output: ["Unknown"] }),
         }));
         cache = { functions, registry: new FunctionRegistry_1.FunctionRegistry(infos) };
     }

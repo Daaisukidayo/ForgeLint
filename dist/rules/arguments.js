@@ -59,6 +59,9 @@ function invalidLiteral(arg, field) {
             if (!arg.enum || arg.enum.includes(value))
                 return;
             const names = arg.enum.filter((name) => isNaN(Number(name)));
+            // ForgeScript metadata omits the numeric keys, so such a value may be valid
+            if (names.length === arg.enum.length && /^\d+$/.test(value))
+                return;
             const more = names.length > SHOWN_VALUES ? ", ..." : "";
             return `must be one of ${names.slice(0, SHOWN_VALUES).join(", ")}${more} (got ${received})`;
         }

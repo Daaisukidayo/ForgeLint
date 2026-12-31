@@ -10,6 +10,7 @@ import { locate, plural } from "../utils/text"
 import type { IForgeLintOptions } from "../types"
 import { FunctionRegistry } from "./FunctionRegistry"
 import { Linter } from "./Linter"
+import { Parser } from "./Parser"
 import type { IFileReport } from "./Project"
 import { Reporter } from "./Reporter"
 
@@ -102,9 +103,13 @@ export class ForgeLint extends ForgeExtension {
             }
 
             // For generated code, suggest both literal and JavaScript escape sequences
-            const problems = linter.lint(code, embedded?.escapedBracket ?? "\\] (\\\\] in a JS string)", custom)
+            const escaped = embedded?.escapedBracket ?? "\\] (\\\\] in a JS string)"
+            const parsed = Parser.parse(code, registry, escaped)
+            const problems = linter.lint(code, escaped, custom, parsed)
             report.problems.push(
-                ...(embedded && source ? problemsInFile(problems, embedded, starts, source.text) : problems)
+                ...(embedded && source
+                    ? problemsInFile(problems, embedded, starts, source.text, parsed.tail)
+                    : problems)
             )
             report.codes++
             reports.set(key, report)

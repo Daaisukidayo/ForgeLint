@@ -138,7 +138,13 @@
 <td><code>invalid-condition</code></td>
 <td>error</td>
 <td><code>1=1</code></td>
-<td>Use <code>==</code> for equality. Combine comparisons with <code>$and</code> or <code>$or</code>.</td>
+<td>The operator is invalid or the condition always gives the same result. Combine comparisons with <code>$and</code> or <code>$or</code>.</td>
+</tr>
+<tr>
+<td><code>text-condition</code></td>
+<td>warning</td>
+<td><code>$if[$message;yes]</code></td>
+<td>The condition passes only if the text is exactly <code>true</code>. Compare it with <code>==</code>.</td>
 </tr>
 <tr>
 <td><code>condition-spaces</code></td>
@@ -166,6 +172,15 @@
 </tr>
 </tbody>
 </table>
+<p>ForgeLint infers the possible values from literals, <code>$let</code> assignments, the results of custom functions and the output types declared by ForgeScript and extensions. The following conditions never pass.</p>
+<pre><code class="text">$let[name;Alex]
+$if[$get[name];yes]
+$if[$isBot==yes;yes]
+$if[$isBot&gt;0;yes]
+$if[$isBot&amp;&amp;$isNumber[5];yes]
+</code><button type="button">Copy</button></pre>
+
+<p>ForgeLint skips values that it cannot determine, such as <code>$env[name]</code>.</p>
 <p>The allowed scopes of <code>$break</code>, <code>$continue</code> and <code>$return</code> depend on the enclosing function and argument. ForgeLint also considers the installed version of ForgeScript. For example, <code>$loop</code> handles <code>$return</code> starting with ForgeScript 2.2.0.</p>
 <h2 id="variables-and-modifiers" class="tsd-anchor-link">Variables and Modifiers<a href="#variables-and-modifiers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <table>

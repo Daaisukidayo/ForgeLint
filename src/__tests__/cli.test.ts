@@ -106,6 +106,14 @@ describe("ForgeLint CLI", () => {
         )
     })
 
+    it("leaves an unmatched bracket after the last call unchanged", () => {
+        const file = "module.exports = { code: `$ping Hello]` }"
+        const root = folder({ "a.js": file })
+
+        assert.equal(forgelint(["--fix-brackets"], root).status, 0)
+        assert.equal(readFileSync(join(root, "a.js"), "utf8"), file)
+    })
+
     it("completes a single backslash before a misplaced bracket", () => {
         for (const quote of ['"', "`"]) {
             const root = folder({ "a.js": `module.exports = { code: ${quote}$description[[Docs\\](url)]${quote} }` })

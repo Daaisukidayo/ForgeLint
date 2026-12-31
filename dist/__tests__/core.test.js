@@ -27,6 +27,16 @@ const METADATA = [
         unwrap: true,
         args: [{ name: "order", type: "Enum", required: true, rest: false, enum: ["asc", "desc"] }],
     },
+    {
+        name: "$username",
+        output: ["String"],
+    },
+    {
+        name: "$description",
+        brackets: true,
+        unwrap: true,
+        args: [{ name: "text", type: "String", required: true, rest: false }],
+    },
 ];
 const registry = new core_1.FunctionRegistry(METADATA.map((fn) => (0, core_1.fromMetadata)(fn, "ForgeScript")));
 (0, node_test_1.describe)("forge.lint/core", () => {
@@ -50,6 +60,7 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             deprecated: false,
             description: "",
             source: "ForgeScript",
+            output: undefined,
         });
         // ForgeScript disables argument unwrapping for functions without arguments
         strict_1.default.equal((0, core_1.fromMetadata)({ name: "$x", unwrap: true }, "test").unwrap, false);
@@ -90,11 +101,32 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
         strict_1.default.deepEqual(problems.map((problem) => [problem.rule, problem.fix]), [
             [core_1.Rule.unknownEvent, undefined],
             [core_1.Rule.unescapedBracket, fix(text.indexOf("](y)"))],
-            [core_1.Rule.strayBracket, fix(text.lastIndexOf("]"))],
+            // ForgeScript prints a backslash after the last call
+            [core_1.Rule.strayBracket, undefined],
         ]);
         // Preserve a line continuation immediately after the bracket
-        const continued = 'module.exports = { code: "$sendMessage[1;a]]\\\nb" }';
+        const continued = 'module.exports = { code: "$sendMessage[1;a]]\\\n$authorID" }';
         strict_1.default.deepEqual((0, core_1.checkScript)(continued, linter, new core_1.Formatter(registry)).problems.map((problem) => problem.fix), [fix(continued.lastIndexOf("]"))]);
+    });
+    (0, node_test_1.it)("accepts numeric enum values because metadata lists only names", () => {
+        const problems = (code) => new core_1.Linter(registry).lint(code).map((problem) => problem.rule);
+        strict_1.default.deepEqual(problems("$arraySort[1]"), []);
+        for (const value of ["up", "1a", "1.5"])
+            strict_1.default.deepEqual(problems(`$arraySort[${value}]`), [core_1.Rule.invalidArgument]);
+    });
+    (0, node_test_1.it)("reads function outputs from metadata when checking conditions", () => {
+        const forge = [
+            { name: "$if", brackets: true, args: [{ name: "condition", type: "String", condition: true }] },
+            { name: "$isBot", output: ["Boolean"] },
+            { name: "$ping", output: ["Number"] },
+        ];
+        const linter = new core_1.Linter(new core_1.FunctionRegistry(forge.map((fn) => (0, core_1.fromMetadata)(fn, "ForgeScript"))));
+        strict_1.default.deepEqual(linter.lint("$if[$isBot]"), []);
+        strict_1.default.equal(linter.lint("$if[$ping]")[0].rule, core_1.Rule.invalidCondition);
+    });
+    (0, node_test_1.it)("reads function outputs from metadata when formatting", () => {
+        const text = "$description[$username\n$username]";
+        strict_1.default.equal(new core_1.Formatter(registry, 4).format(text), text);
     });
     (0, node_test_1.it)("parses each block once when the linter and formatter share a registry", () => {
         const text = "module.exports = [{ code: `$authorID` }, { code: `$AUTHORID` }]";

@@ -1,4 +1,6 @@
 import { indentAt } from "../../functions/embedded"
+import { getArg } from "../../rules/arguments"
+import { RAW_OUTPUT, isBuiltIn } from "../../rules/calls"
 import { lineStarts, locate, printsCode } from "../../utils/text"
 import type { IEdit, IFormatOptions } from "../Formatter"
 import type { ICall } from "../Parser"
@@ -9,6 +11,10 @@ interface ILayoutToken {
     /** The enclosing call, or `null` at the top level. */
     call: ICall | null
 }
+
+/** Checks whether a call can add text to the output. */
+const prints = (call?: ICall) =>
+    !!call?.fn.output?.length && (!call.negated || (isBuiltIn(call) && RAW_OUTPUT.has(call.fn.name)))
 
 /** Computes whitespace edits while preserving literal output. */
 export class Layout {
@@ -64,9 +70,12 @@ export class Layout {
         return edits
     }
 
-    private collect(calls: ICall[], parent: ICall | null) {
-        for (const call of calls) {
-            this.tokens.set(call.start, { kind: "call", call: parent })
+    /** @param isValue Whether the calls form a single value, such as a condition, and not a branch of code. */
+    private collect(calls: ICall[], parent: ICall | null, isValue = false) {
+        for (const [i, call] of calls.entries()) {
+            // Whitespace between two outputs is part of the value
+            const joined = isValue && prints(calls[i - 1]) && prints(call)
+            if (!joined) this.tokens.set(call.start, { kind: "call", call: parent })
             this.after.add(call.end)
             // Whitespace inside $escapeCode is part of the output
             if (printsCode(call.fn)) continue
@@ -78,7 +87,8 @@ export class Layout {
                 this.after.add(separator + 1)
             }
 
-            for (const field of call.fields) this.collect(field.calls, call)
+            for (const [index, field] of call.fields.entries())
+                this.collect(field.calls, call, call.fn.unwrap || getArg(call.fn, index)?.condition)
         }
     }
 

@@ -1,5 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.SETS = exports.running = void 0;
+exports.assignmentsIn = assignmentsIn;
 exports.variableProblems = variableProblems;
 const Parser_1 = require("../structures/Parser");
 const types_1 = require("../types");
@@ -12,7 +14,8 @@ const replacedVariable = (call) => (READS.has(call.fn.name) || call.fn.name === 
 /** Functions that run code from outside the text with the same variables. */
 const OPAQUE = new Set(["$eval", "$djsEval", "$callFunction", "$callLocalFunction"]);
 /** Collects executable calls and skips the contents of comments and escaped code. */
-const running = (calls) => calls.flatMap((call) => ((0, calls_1.isInert)(call) ? [] : [call, ...running(call.fields.flatMap((field) => field.calls))]));
+const running = (calls) => calls.flatMap((call) => ((0, calls_1.isInert)(call) ? [] : [call, ...(0, exports.running)(call.fields.flatMap((field) => field.calls))]));
+exports.running = running;
 /** Finds unused assignments unless a dynamic call could read arbitrary variables. */
 function unusedVariables(live, readsOf) {
     const read = new Set();
@@ -53,7 +56,7 @@ function unusedVariables(live, readsOf) {
     });
 }
 /** Functions that set a variable for `$get`. */
-const SETS = new Set(["$let", "$letSum", "$letSub", "$letMulti", "$letDivide"]);
+exports.SETS = new Set(["$let", "$letSum", "$letSub", "$letMulti", "$letDivide"]);
 /** ForgeScript functions that store a variable for `$env`. */
 const ENV_SETTERS = new Set(("$arrayAdvancedSort $arrayConcat $arrayCreate $arrayEvery $arrayFilter $arrayFind $arrayFindIndex $arrayFindLast " +
     "$arrayFindLastIndex $arrayForEach $arrayLoad $arrayMap $arrayReduce $arrayReverse $arrayShuffle $arraySlice " +
@@ -64,26 +67,28 @@ const ENV_SETTERS = new Set(("$arrayAdvancedSort $arrayConcat $arrayCreate $arra
 const VARIABLE_ARG = /variable( name)?$|^var\d$|^params$/i;
 /** Functions that can set variables from code outside the text. */
 const SETS_UNSEEN = new Set(["$eval", "$djsEval"]);
-/** Finds reads without a known assignment. Skip this check when external code may write variables. */
-function undefinedVariables(live) {
+/**
+ * Returns all assignments, or `null` if external code or a dynamic name may set any variable.
+ * @param functions The functions that count as assignments.
+ */
+function assignmentsIn(live, functions = exports.SETS) {
     const hides = (call) => (call.fn.opaque && call.fn.code === undefined) || SETS_UNSEEN.has(call.fn.name);
     if (live.some((call) => hides(call) || replacedVariable(call)))
+        return null;
+    const sets = live.filter((call) => functions.has(call.fn.name));
+    return sets.every((call) => typeof call.fields[0]?.literal === "string") ? sets : null;
+}
+/** Finds reads without a known assignment. */
+function undefinedVariables(live) {
+    const assignments = assignmentsIn(live);
+    if (!assignments)
         return [];
-    const set = new Set();
+    const set = new Set(assignments.map((call) => call.fields[0].literal));
     const got = new Map();
-    for (const call of live) {
-        const field = call.fields[0];
-        const name = field?.literal;
-        if (call.fn.name === "$get") {
-            if (name && !got.has(name))
-                got.set(name, field);
-        }
-        else if (SETS.has(call.fn.name)) {
-            // A dynamic assignment could define any referenced name
-            if (name == null)
-                return [];
-            set.add(name);
-        }
+    for (const { fn, fields } of live) {
+        const name = fields[0]?.literal;
+        if (fn.name === "$get" && name && !got.has(name))
+            got.set(name, fields[0]);
     }
     return [...got]
         .filter(([name]) => !set.has(name))
@@ -121,7 +126,7 @@ class VariableReads {
         const cycles = this.cycles;
         seen.add(fn);
         let found = new Set();
-        for (const call of running(Parser_1.Parser.parse(fn.code, this.registry).calls)) {
+        for (const call of (0, exports.running)(Parser_1.Parser.parse(fn.code, this.registry).calls)) {
             if (call.fn.code !== undefined) {
                 const inner = this.readsOf(call.fn, seen);
                 found = inner && new Set([...found, ...inner]);
@@ -144,7 +149,7 @@ class VariableReads {
 }
 /** Checks variable usage in a single block. Custom functions may inherit assignments from their caller. */
 function variableProblems(calls, registry, custom) {
-    const live = running(calls);
+    const live = (0, exports.running)(calls);
     const reads = new VariableReads(registry);
     const findings = unusedVariables(live, (fn) => reads.readsOf(fn));
     if (!custom)

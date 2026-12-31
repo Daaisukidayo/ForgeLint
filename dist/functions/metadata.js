@@ -24,6 +24,7 @@ function fromMetadata(data, source) {
         deprecated: !!data.deprecated,
         description: data.description ?? "",
         source,
+        output: data.output,
     };
 }
 //# sourceMappingURL=metadata.js.map

@@ -86,6 +86,12 @@ module.exports = {
         strict_1.default.equal(forgelint(["--fix-brackets"], root).status, 0);
         strict_1.default.equal((0, node_fs_1.readFileSync)((0, node_path_1.join)(root, "a.js"), "utf8"), "module.exports = { code: `$description[[Docs\\\\](url)]` }");
     });
+    (0, node_test_1.it)("leaves an unmatched bracket after the last call unchanged", () => {
+        const file = "module.exports = { code: `$ping Hello]` }";
+        const root = (0, harness_1.folder)({ "a.js": file });
+        strict_1.default.equal(forgelint(["--fix-brackets"], root).status, 0);
+        strict_1.default.equal((0, node_fs_1.readFileSync)((0, node_path_1.join)(root, "a.js"), "utf8"), file);
+    });
     (0, node_test_1.it)("completes a single backslash before a misplaced bracket", () => {
         for (const quote of ['"', "`"]) {
             const root = (0, harness_1.folder)({ "a.js": `module.exports = { code: ${quote}$description[[Docs\\](url)]${quote} }` });

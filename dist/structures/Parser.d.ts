@@ -51,6 +51,8 @@ export interface IParsed {
     calls: ICall[];
     /** Syntax problems found during parsing. */
     findings: IFinding[];
+    /** The offset after the last top-level call. ForgeScript prints backslashes in the remaining text. */
+    tail: number;
 }
 /** Returns all calls, including nested calls, in source order. */
 export declare function flatten(calls: ICall[]): ICall[];
@@ -60,6 +62,7 @@ export declare class Parser {
     private readonly registry;
     private readonly escaped;
     private index;
+    private tail;
     private noCountMatchBefore;
     private readonly findings;
     /** Keep one spelling suggestion per unknown name during parsing. */

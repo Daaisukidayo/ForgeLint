@@ -49,6 +49,41 @@ describe("Formatter", () => {
         assert.equal(format(text), text)
     })
 
+    it("preserves whitespace between outputs in an argument", () => {
+        for (const text of [
+            code("$description[$username", "$userTag]"),
+            code("$let[x;$message[0]  ", "", "$message[1]]"),
+            code("$title[$greet[a]", "$greet[b]]"),
+            code("$description[$mentioned[0]", "$userTag]"),
+            // ForgeScript ignores $! here
+            code("$let[x;$!if[true;Bot;Member]", "$sum[1;2]]"),
+        ])
+            assert.equal(format(text, 4), text)
+    })
+
+    it("preserves whitespace between outputs in a condition", () => {
+        for (const text of [
+            code("$if[$message==$get[first]", "$get[second];Y;N]"),
+            code("$and[1==1;$message==$get[first]", "$get[second]]"),
+        ])
+            assert.equal(format(text, 4), text)
+        assert.equal(
+            format(code("$if[$message==$get[first]", "$get[second];", "$username", "$userTag", "]"), 4),
+            code("$if[$message==$get[first]", "$get[second];", "    $username", "    $userTag", "]")
+        )
+    })
+
+    it("indents calls without output in an argument and all calls in a branch", () => {
+        assert.equal(
+            format(code("$sendMessage[$channelID;", "$title[a]", "$username", "$!userTag", "]"), 4),
+            code("$sendMessage[$channelID;", "    $title[a]", "    $username", "    $!userTag", "]")
+        )
+        assert.equal(
+            format(code("$if[1==1;", "$if[2==2;a]", "$if[3==3;b]", "]"), 4),
+            code("$if[1==1;", "    $if[2==2;a]", "    $if[3==3;b]", "]")
+        )
+    })
+
     it("removes trailing whitespace after code and clears blank lines", () => {
         assert.equal(format("$let[a;1]   \n    \n$let[b;2]"), "$let[a;1]\n\n$let[b;2]")
     })

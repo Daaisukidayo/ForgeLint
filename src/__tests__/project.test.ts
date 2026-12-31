@@ -243,14 +243,14 @@ describe("Project", () => {
 
     it("escapes one closing bracket per block on each pass", () => {
         const root = folder({
-            "a.js": "module.exports = [{ code: `$title[[a](b) [c](d)]` }, { code: String.raw`$title[[x](y)] ]` }, { code: `$title[[a]$description[[b](c)] d]` }]",
+            "a.js": "module.exports = [{ code: `$title[[a](b) [c](d)]` }, { code: String.raw`$title[[x](y)] ] $ping` }, { code: `$title[[a]$description[[b](c)] d]` }]",
         })
         const [report] = new Project({}, root).check(undefined, true)
 
         // Escaping one bracket exposes the next premature closing bracket
         assert.equal(
             report.formatted,
-            "module.exports = [{ code: `$title[[a\\\\](b) [c\\\\](d)]` }, { code: String.raw`$title[[x\\](y)] \\]` }, { code: `$title[[a\\\\]$description[[b\\\\](c)] d]` }]"
+            "module.exports = [{ code: `$title[[a\\\\](b) [c\\\\](d)]` }, { code: String.raw`$title[[x\\](y)] \\] $ping` }, { code: `$title[[a\\\\]$description[[b\\\\](c)] d]` }]"
         )
         assert.deepEqual(report.problems, [])
         assert.equal(new Project({}, root).check()[0].formatted, undefined)

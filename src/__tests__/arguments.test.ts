@@ -72,12 +72,20 @@ describe("Brackets", () => {
     })
 
     it("warns about unmatched top-level closing brackets", () => {
-        const [problem] = lint("Done]")
+        const [problem] = lint("Done] $ping")
 
         assert.equal(problem.rule, Rule.strayBracket)
         assert.equal(problem.column, 5)
         // Direct ForgeScript input requires a single escape character
         assert.ok(problem.message.endsWith("escape it: \\])"))
+    })
+
+    it("does not suggest an escape after the last call because ForgeScript prints the backslash", () => {
+        for (const code of ["Done]", "$ping]"]) {
+            const [problem] = lint(code)
+            assert.equal(problem.rule, Rule.strayBracket)
+            assert.equal(problem.message, "Unmatched ] is printed as text (remove it if it is not intended)")
+        }
     })
 })
 

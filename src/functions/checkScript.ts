@@ -36,7 +36,8 @@ export function checkText(text: string, codes: IEmbedded[], linter: Linter, form
         // Reuse the parse result only when both passes resolve function names identically
         const shared = formatter.registry === linter.registry ? parsed : undefined
 
-        problems.push(...problemsInFile(linter.lint(code, escapedBracket, custom, parsed), embedded, starts, text))
+        const linted = linter.lint(code, escapedBracket, custom, parsed)
+        problems.push(...problemsInFile(linted, embedded, starts, text, parsed.tail))
         edits.push(...editsInFile(text, embedded, formatter.edits(code, { ...embedded, alignToKey }, shared)))
 
         if (event && found)

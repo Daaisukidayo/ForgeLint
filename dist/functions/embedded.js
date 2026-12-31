@@ -95,15 +95,20 @@ function cook(source, literal) {
         custom: literal.custom,
     };
 }
-/** Maps problems to file positions and attaches available bracket fixes. */
-function problemsInFile(problems, embedded, starts, source) {
+/**
+ * Maps problems to file positions and attaches available bracket fixes.
+ * @param tail The offset after the last top-level call.
+ */
+function problemsInFile(problems, embedded, starts, source, tail) {
     // Insert the escape prefix before the original bracket
     const escape = embedded.escapedBracket.slice(0, -1);
     return problems.map((problem) => {
         const start = embedded.map[problem.start];
         // JavaScript drops the backslash in \], so one more completes the escape
         const text = source[start] === "]" ? escape : source.startsWith("\\]", start) ? "\\" : "";
-        const fix = ESCAPABLE.has(problem.rule) && text ? { fix: { start, end: start, text } } : {};
+        // ForgeScript prints a backslash after the last call
+        const printed = problem.rule === types_1.Rule.strayBracket && problem.start >= tail;
+        const fix = ESCAPABLE.has(problem.rule) && text && !printed ? { fix: { start, end: start, text } } : {};
         return { ...problem, start, end: embedded.map[problem.end], ...(0, text_1.locate)(starts, start), ...fix };
     });
 }

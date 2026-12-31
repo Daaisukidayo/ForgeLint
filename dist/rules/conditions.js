@@ -3,17 +3,26 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.conditionProblems = conditionProblems;
 const types_1 = require("../types");
 const statements_1 = require("./statements");
-/** Condition operators. `=` and `&&` are text. */
+const values_1 = require("./values");
+/** Condition operators. Anything else, such as `=` or `&&`, is text. */
 const OPERATORS = new Set(["==", "!=", "<=", ">=", "<", ">"]);
 /** Operators that compare with `Number()`, which ignores spaces. */
 const NUMERIC = new Set(["<=", ">=", "<", ">"]);
+/** How messages describe the result of a call. */
+const DESCRIPTIONS = {
+    boolean: "true or false",
+    number: "a number",
+    word: "text",
+    text: "text",
+    empty: "nothing",
+};
 function piecesOf(code, field) {
     const pieces = [];
     let next = 0;
     for (let at = field.start; at < field.end;) {
         const call = field.calls[next];
         if (call?.start === at) {
-            pieces.push({ char: "", at, plain: false, call: true });
+            pieces.push({ char: "", at, plain: false });
             at = call.end;
             next++;
         }
@@ -56,21 +65,22 @@ const spaceProblems = (sides, message) => sides.flatMap(edgeSpaces).map((run) =>
     end: run[run.length - 1].at + 1,
     message,
 }));
-/** Finds `&&` or `||` between two conditions. */
-function combinedConditions(pieces) {
-    const hasOperator = (side) => side.some((_, i) => operatorAt(side, i));
-    // An operator-like sequence on one side of a comparison may be literal text
-    const pair = pieces.findIndex((piece, i) => piece.plain &&
-        "&|".includes(piece.char) &&
-        isPlain(pieces[i + 1], piece.char) &&
-        hasOperator(pieces.slice(0, i)) === hasOperator(pieces.slice(i + 2)));
-    if (pair === -1)
-        return null;
-    const written = pieces[pair].char.repeat(2);
-    return invalid(pieces[pair].at, pieces[pair].at + 2, `${written} is not a valid condition operator (to combine conditions, use ${written === "&&" ? "$and" : "$or"}[a==b;c==d])`);
+/** Selects a part of the condition without the surrounding whitespace. */
+function segmentOf(code, field, start, end) {
+    while (start < end && /\s/.test(code[start]))
+        start++;
+    while (end > start && /\s/.test(code[end - 1]))
+        end--;
+    return { start, end, calls: field.calls.filter((call) => call.start >= start && call.end <= end) };
+}
+/** Quotes a value that contains text. Otherwise, describes the results of its calls. */
+function describe(code, segment, kinds) {
+    if ((0, values_1.partsOf)(code, segment).some(Boolean))
+        return JSON.stringify(code.slice(segment.start, segment.end));
+    return [...new Set([...kinds].map((kind) => DESCRIPTIONS[kind]))].join(" or ");
 }
 /** Checks a condition without an operator. */
-function valueProblems(pieces, field, required) {
+function valueProblems(code, pieces, field, required, values) {
     const not = pieces.find((piece) => isPlain(piece, "!"));
     if (not) {
         const message = "! cannot negate a condition (use value!=true to test for a value other than true)";
@@ -87,13 +97,41 @@ function valueProblems(pieces, field, required) {
         const message = `A condition without an operator must be exactly "true" to pass (got ${JSON.stringify(field.literal)})`;
         return [invalid(field.start, field.end, message)];
     }
+    const segment = segmentOf(code, field, field.start, field.end);
+    const kinds = field.calls.length ? values.kindsOf(segment) : null;
+    if (kinds?.has("text") && !kinds.has("boolean")) {
+        const message = 'A condition without an operator passes only if the text is exactly "true" (use == to compare the value)';
+        return [{ rule: types_1.Rule.textCondition, start: field.start, end: field.end, message }];
+    }
+    if (kinds?.size && !kinds.has("boolean")) {
+        const message = `A condition without an operator must be exactly "true" to pass (got ${describe(code, segment, kinds)})`;
+        return [invalid(field.start, field.end, message)];
+    }
     return spaceProblems([pieces], 'A condition without an operator must be exactly "true" to pass (remove the spaces and line breaks around it)');
+}
+/**
+ * Checks whether two values always differ. Text may match anything.
+ * @param literal Whether one of the values is literal text that is not empty.
+ */
+function neverEqual(a, b, literal) {
+    // A function may print nothing instead of its declared output
+    const same = (x, y) => x === y || y === "text" || (y === "empty" && !literal);
+    return ![...a].some((x) => [...b].some((y) => same(x, y) || same(y, x)));
+}
+/** Checks whether a literal contains the text around the calls on the other side, in the same order. */
+function containsParts(literal, parts) {
+    let from = 0;
+    return parts.every((part) => {
+        const at = literal.indexOf(part, from);
+        from = at + part.length;
+        return at !== -1;
+    });
 }
 /**
  * Checks both sides of a comparison.
  * @param index The index of the piece where the operator starts.
  */
-function comparisonProblems(pieces, field, index) {
+function comparisonProblems(code, pieces, field, index, values) {
     const op = operatorAt(pieces, index);
     const { at } = pieces[index];
     const lhs = pieces.slice(0, index);
@@ -107,42 +145,62 @@ function comparisonProblems(pieces, field, index) {
     if (op === "<" && isPlain(rhs[0], ">")) {
         return [invalid(at, at + 2, "<> is not a valid condition operator (use !=)")];
     }
+    // `||` at the start of the value may open a spoiler
+    const joint = rhs.findIndex((piece, i) => piece.plain && "&|".includes(piece.char) && isPlain(rhs[i + 1], piece.char));
+    const hint = `(use ${rhs[joint]?.char === "|" ? "$or" : "$and"}[a==b;c==d] to combine conditions)`;
+    if (joint > 0 && !NUMERIC.has(op) && field.calls.some((call) => call.start > rhs[joint].at)) {
+        const message = `ForgeScript treats ${rhs[joint].char.repeat(2)} as text ${hint}`;
+        return [invalid(rhs[joint].at, rhs[joint].at + 2, message)];
+    }
     // Additional angle brackets may belong to a Discord mention or emoji
     const second = rhs.findIndex((_, i) => ["==", "!="].includes(operatorAt(rhs, i)));
     if (second !== -1) {
         const extra = operatorAt(rhs, second);
-        const message = `ForgeScript treats the second ${extra} as text (use $and[a==b;c==d] to combine conditions)`;
+        const message = `ForgeScript treats the second ${extra} as text ${hint}`;
         return [invalid(rhs[second].at, rhs[second].at + extra.length, message)];
     }
+    const left = segmentOf(code, field, field.start, at);
+    const right = segmentOf(code, field, at + op.length, field.end);
+    const kinds = [left, right].map((side) => values.kindsOf(side));
     if (!NUMERIC.has(op)) {
-        return spaceProblems([lhs, rhs], `Operator ${op} includes surrounding whitespace in the comparison (remove extra spaces and line breaks)`);
-    }
-    const sides = [
-        [lhs, field.start, at],
-        [rhs, at + op.length, field.end],
-    ];
-    for (const [side, start, end] of sides) {
-        const value = side.map((piece) => piece.char).join("");
-        if (side.length && !side.some((piece) => piece.call) && isNaN(Number(value))) {
-            const message = `Operator ${op} requires numbers (got ${JSON.stringify(value)}, so the condition is always false)`;
-            return [invalid(start, end, message)];
+        const spaces = spaceProblems([lhs, rhs], `Operator ${op} includes surrounding whitespace in the comparison (remove extra spaces and line breaks)`);
+        // The compared values may contain the same spaces
+        if (spaces.length)
+            return spaces;
+        // Authors compare two literals while testing their code
+        if (kinds[0]?.size && kinds[1]?.size && field.calls.length) {
+            const [a, b] = [left, right].map((side) => (0, values_1.partsOf)(code, side));
+            const literal = [a, b].some((parts) => parts.length === 1 && parts[0] !== "");
+            const differs = (a.length === 1 && !containsParts(a[0], b)) || (b.length === 1 && !containsParts(b[0], a));
+            if (neverEqual(kinds[0], kinds[1], literal) || differs) {
+                const message = `Operator ${op} compares ${describe(code, left, kinds[0])} with ${describe(code, right, kinds[1])} (the condition is always ${op === "!="})`;
+                return [invalid(left.start, right.end, message)];
+            }
         }
+        return [];
+    }
+    for (const [i, side] of [left, right].entries()) {
+        const each = kinds[i];
+        if (!each?.size || ![...each].every((kind) => kind === "boolean" || kind === "word"))
+            continue;
+        const message = `Operator ${op} requires numbers (got ${describe(code, side, each)}, so the condition is always false)`;
+        return [invalid(side.start, side.end, message)];
     }
     return [];
 }
 /**
  * Reports the first invalid expression or any whitespace that affects comparison.
  * @param required Whether an empty condition is invalid.
+ * @param values The possible values in the enclosing block.
  */
-function conditionProblems(code, field, required, version) {
+function conditionProblems(code, field, required, values, version) {
     // Control flow may exit a condition before the comparison runs
     if ((0, statements_1.misplacedStatements)(field.calls, { loop: false, return: false }, version).length)
         return [];
     const pieces = piecesOf(code, field);
-    const combined = combinedConditions(pieces);
-    if (combined)
-        return [combined];
     const index = pieces.findIndex((_, i) => operatorAt(pieces, i));
-    return index === -1 ? valueProblems(pieces, field, required) : comparisonProblems(pieces, field, index);
+    return index === -1
+        ? valueProblems(code, pieces, field, required, values)
+        : comparisonProblems(code, pieces, field, index, values);
 }
 //# sourceMappingURL=conditions.js.map

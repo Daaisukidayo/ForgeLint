@@ -8,6 +8,14 @@ const FunctionRegistry_1 = require("../structures/FunctionRegistry");
 const metadata_1 = require("./metadata");
 /** Resolves numeric and string argument types. */
 const typeName = (type, argTypes) => (typeof type === "number" ? argTypes[type] : typeof type === "string" ? type : undefined) ?? "String";
+/** Resolves the declared output types. An enum object has no type name. ForgeScript declares an array as `null`. */
+const outputNames = (output, argTypes) => output === undefined
+    ? undefined
+    : [output].flat().map((type) => {
+        if (type === null)
+            return "Unknown[]";
+        return typeof type === "number" ? (argTypes[type] ?? "Unknown") : "Enum";
+    });
 const fromArg = (arg, argTypes) => ({
     name: arg.name,
     required: !!arg.required,
@@ -38,7 +46,8 @@ function fromArgCall(call, Arg, argTypes) {
  * @param argTypes The argument types of the ForgeScript version used by the provider.
  */
 function fromNative(data, source, argTypes = forgescript_1.ArgType) {
-    return (0, metadata_1.fromMetadata)({ ...data, args: data.args?.map((arg) => fromArg(arg, argTypes)) }, source);
+    const args = data.args?.map((arg) => fromArg(arg, argTypes));
+    return (0, metadata_1.fromMetadata)({ ...data, args, output: outputNames(data.output, argTypes) }, source);
 }
 /**
  * Converts a custom function and its parameters into a registry entry.
@@ -68,6 +77,7 @@ function fromCustom(data, source, argTypes = forgescript_1.ArgType) {
         // Custom functions inherit a copy of the caller's variables
         opaque: true,
         code: typeof data.code === "string" ? data.code : undefined,
+        output: ["Unknown"],
     };
 }
 /** Registers a name without a signature when the arguments cannot be resolved. */

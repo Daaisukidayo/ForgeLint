@@ -2,7 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Layout = void 0;
 const embedded_1 = require("../../functions/embedded");
+const arguments_1 = require("../../rules/arguments");
+const calls_1 = require("../../rules/calls");
 const text_1 = require("../../utils/text");
+/** Checks whether a call can add text to the output. */
+const prints = (call) => !!call?.fn.output?.length && (!call.negated || ((0, calls_1.isBuiltIn)(call) && calls_1.RAW_OUTPUT.has(call.fn.name)));
 /** Computes whitespace edits while preserving literal output. */
 class Layout {
     code;
@@ -48,9 +52,13 @@ class Layout {
         }
         return edits;
     }
-    collect(calls, parent) {
-        for (const call of calls) {
-            this.tokens.set(call.start, { kind: "call", call: parent });
+    /** @param isValue Whether the calls form a single value, such as a condition, and not a branch of code. */
+    collect(calls, parent, isValue = false) {
+        for (const [i, call] of calls.entries()) {
+            // Whitespace between two outputs is part of the value
+            const joined = isValue && prints(calls[i - 1]) && prints(call);
+            if (!joined)
+                this.tokens.set(call.start, { kind: "call", call: parent });
             this.after.add(call.end);
             // Whitespace inside $escapeCode is part of the output
             if ((0, text_1.printsCode)(call.fn))
@@ -63,8 +71,8 @@ class Layout {
                 this.tokens.set(separator, { kind: "separator", call });
                 this.after.add(separator + 1);
             }
-            for (const field of call.fields)
-                this.collect(field.calls, call);
+            for (const [index, field] of call.fields.entries())
+                this.collect(field.calls, call, call.fn.unwrap || (0, arguments_1.getArg)(call.fn, index)?.condition);
         }
     }
     /**

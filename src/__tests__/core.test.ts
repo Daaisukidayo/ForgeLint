@@ -23,6 +23,16 @@ const METADATA = [
         unwrap: true,
         args: [{ name: "order", type: "Enum", required: true, rest: false, enum: ["asc", "desc"] }],
     },
+    {
+        name: "$username",
+        output: ["String"],
+    },
+    {
+        name: "$description",
+        brackets: true,
+        unwrap: true,
+        args: [{ name: "text", type: "String", required: true, rest: false }],
+    },
 ]
 
 const registry = new FunctionRegistry(METADATA.map((fn) => fromMetadata(fn, "ForgeScript")))
@@ -50,6 +60,7 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             deprecated: false,
             description: "",
             source: "ForgeScript",
+            output: undefined,
         })
         // ForgeScript disables argument unwrapping for functions without arguments
         assert.equal(fromMetadata({ name: "$x", unwrap: true }, "test").unwrap, false)
@@ -106,16 +117,41 @@ console.log(String(Object.keys(require.cache).filter((path) => /forgescript|disc
             [
                 [Rule.unknownEvent, undefined],
                 [Rule.unescapedBracket, fix(text.indexOf("](y)"))],
-                [Rule.strayBracket, fix(text.lastIndexOf("]"))],
+                // ForgeScript prints a backslash after the last call
+                [Rule.strayBracket, undefined],
             ]
         )
 
         // Preserve a line continuation immediately after the bracket
-        const continued = 'module.exports = { code: "$sendMessage[1;a]]\\\nb" }'
+        const continued = 'module.exports = { code: "$sendMessage[1;a]]\\\n$authorID" }'
         assert.deepEqual(
             checkScript(continued, linter, new Formatter(registry)).problems.map((problem) => problem.fix),
             [fix(continued.lastIndexOf("]"))]
         )
+    })
+
+    it("accepts numeric enum values because metadata lists only names", () => {
+        const problems = (code: string) => new Linter(registry).lint(code).map((problem) => problem.rule)
+
+        assert.deepEqual(problems("$arraySort[1]"), [])
+        for (const value of ["up", "1a", "1.5"])
+            assert.deepEqual(problems(`$arraySort[${value}]`), [Rule.invalidArgument])
+    })
+
+    it("reads function outputs from metadata when checking conditions", () => {
+        const forge = [
+            { name: "$if", brackets: true, args: [{ name: "condition", type: "String", condition: true }] },
+            { name: "$isBot", output: ["Boolean"] },
+            { name: "$ping", output: ["Number"] },
+        ]
+        const linter = new Linter(new FunctionRegistry(forge.map((fn) => fromMetadata(fn, "ForgeScript"))))
+        assert.deepEqual(linter.lint("$if[$isBot]"), [])
+        assert.equal(linter.lint("$if[$ping]")[0].rule, Rule.invalidCondition)
+    })
+
+    it("reads function outputs from metadata when formatting", () => {
+        const text = "$description[$username\n$username]"
+        assert.equal(new Formatter(registry, 4).format(text), text)
     })
 
     it("parses each block once when the linter and formatter share a registry", () => {

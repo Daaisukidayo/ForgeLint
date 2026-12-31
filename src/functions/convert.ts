@@ -17,6 +17,15 @@ export type ArgTypes = Record<number, string>
 const typeName = (type: unknown, argTypes: ArgTypes) =>
     (typeof type === "number" ? argTypes[type] : typeof type === "string" ? type : undefined) ?? "String"
 
+/** Resolves the declared output types. An enum object has no type name. ForgeScript declares an array as `null`. */
+const outputNames = (output: unknown, argTypes: ArgTypes) =>
+    output === undefined
+        ? undefined
+        : [output].flat().map((type) => {
+              if (type === null) return "Unknown[]"
+              return typeof type === "number" ? (argTypes[type] ?? "Unknown") : "Enum"
+          })
+
 const fromArg = (arg: IArg, argTypes: ArgTypes): IFunctionArg => ({
     name: arg.name,
     required: !!arg.required,
@@ -48,7 +57,8 @@ function fromArgCall(call: IArgCall, Arg: Record<string, unknown>, argTypes: Arg
  * @param argTypes The argument types of the ForgeScript version used by the provider.
  */
 export function fromNative(data: INativeFunction<IArg[]>, source: string, argTypes: ArgTypes = ArgType): IFunctionInfo {
-    return fromMetadata({ ...data, args: data.args?.map((arg) => fromArg(arg, argTypes)) }, source)
+    const args = data.args?.map((arg) => fromArg(arg, argTypes))
+    return fromMetadata({ ...data, args, output: outputNames(data.output, argTypes) }, source)
 }
 
 /**
@@ -89,6 +99,7 @@ export function fromCustom(
         // Custom functions inherit a copy of the caller's variables
         opaque: true,
         code: typeof data.code === "string" ? data.code : undefined,
+        output: ["Unknown"],
     }
 }
 

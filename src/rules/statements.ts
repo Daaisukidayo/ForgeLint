@@ -53,7 +53,7 @@ const LOOPS = new Map([
 ])
 
 /** Checks for a minimum ForgeScript version. An unknown version counts as the latest. */
-function since(version: string | undefined, min: string) {
+export function since(version: string | undefined, min: string) {
     if (!version) return true
 
     const have = version.split(".").map((part) => parseInt(part) || 0)
@@ -95,6 +95,15 @@ const ENDS_ALL = new Map([
     ["$suppressErrors", "code"],
 ])
 
+const listed = (call: ICall, table: Map<string, string>, i: number) =>
+    table.has(call.fn.name) && table.get(call.fn.name) === getArg(call.fn, i)?.name
+
+const endsAll = (call: ICall, i: number) => !isBuiltIn(call) || listed(call, ENDS_ALL, i)
+
+/** Checks whether an argument handles `$return` itself, so the statement does not end the enclosing code. */
+export const endsReturn = (call: ICall, i: number, version: string | undefined) =>
+    endsAll(call, i) || (listed(call, RETURNS, i) && (call.fn.name !== "$loop" || since(version, "2.2.0")))
+
 /**
  * Finds control flow statements outside supported scopes.
  * @param ends The statements handled by the enclosing scope.
@@ -107,18 +116,14 @@ export function misplacedStatements(
     return calls.flatMap((call) => {
         if (isInert(call)) return []
         const { name } = call.fn
-        const known = isBuiltIn(call)
-        const listed = (table: Map<string, string>, i: number) =>
-            table.has(name) && table.get(name) === getArg(call.fn, i)?.name
         const found = call.fields.flatMap((field, i) => {
-            const all = !known || listed(ENDS_ALL, i)
             const inner = {
-                loop: ends.loop || all || listed(LOOPS, i),
-                return: ends.return || all || (listed(RETURNS, i) && (name !== "$loop" || since(version, "2.2.0"))),
+                loop: ends.loop || endsAll(call, i) || listed(call, LOOPS, i),
+                return: ends.return || endsReturn(call, i, version),
             }
             return misplacedStatements(field.calls, inner, version)
         })
-        if (!known) return found
+        if (!isBuiltIn(call)) return found
 
         const misplaced =
             ((name === "$break" || name === "$continue") && !ends.loop) || (name === "$return" && !ends.return)

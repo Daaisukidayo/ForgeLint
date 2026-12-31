@@ -1,9 +1,10 @@
 import { validateRules } from "../functions/validateRules"
 import { getArg, invalidLiteral, minimumArgs } from "../rules/arguments"
-import { isInert, isBuiltIn } from "../rules/calls"
+import { RAW_OUTPUT, isInert, isBuiltIn } from "../rules/calls"
 import { conditionProblems } from "../rules/conditions"
 import { directivesIn, silenced } from "../rules/directives"
 import { afterStop, misplacedElses, misplacedStatements } from "../rules/statements"
+import { Values } from "../rules/values"
 import { variableProblems } from "../rules/variables"
 import { type IProblem, Rule, type RuleSettings, Severity } from "../types"
 import { closest, lineStarts, locate, plural, signature } from "../utils/text"
@@ -27,6 +28,7 @@ export const DefaultSeverities: Record<Rule, Severity> = {
     [Rule.modifierOrder]: Severity.error,
     [Rule.invalidArgument]: Severity.error,
     [Rule.invalidCondition]: Severity.error,
+    [Rule.textCondition]: Severity.warning,
     [Rule.conditionSpaces]: Severity.warning,
     [Rule.misplacedElse]: Severity.error,
     [Rule.unreachableCode]: Severity.warning,
@@ -38,9 +40,6 @@ export const DefaultSeverities: Record<Rule, Severity> = {
     [Rule.invalidDirective]: Severity.warning,
     [Rule.functionCase]: Severity.info,
 }
-
-/** Functions that pass through their code output and ignore output modifiers. */
-const RAW_OUTPUT = new Set(["$if", "$elseIf", "$ifx", "$scope", "$switch"])
 
 /** Checks ForgeScript code and command events against the configured rules. */
 export class Linter {
@@ -99,7 +98,8 @@ export class Linter {
         const starts = lineStarts(code)
         const { directives, findings: invalid } = directivesIn(code, all, starts)
         const findings = [...parsed.findings, ...invalid]
-        for (const call of all) findings.push(...this.check(code, call))
+        const values = new Values(code, calls, this.registry, custom, this.version)
+        for (const call of all) findings.push(...this.check(code, call, values))
         findings.push(...misplacedElses(calls), ...afterStop(code, calls, code.length))
         findings.push(...misplacedStatements(calls, { loop: false, return: custom }, this.version))
         findings.push(...variableProblems(calls, this.registry, custom))
@@ -138,7 +138,7 @@ export class Linter {
     }
 
     /** Applies the semantic checks for a single call. */
-    private check(code: string, call: ICall): IFinding[] {
+    private check(code: string, call: ICall, values: Values): IFinding[] {
         const { fn, spelling } = call
         const found: IFinding[] = []
 
@@ -187,7 +187,7 @@ export class Linter {
         // ForgeScript evaluates conditions independently of argument unwrapping
         call.fields.forEach((field, i) => {
             const arg = getArg(fn, i)
-            if (arg?.condition) found.push(...conditionProblems(code, field, arg.required, this.version))
+            if (arg?.condition) found.push(...conditionProblems(code, field, arg.required, values, this.version))
         })
 
         const needed = minimumArgs(fn)

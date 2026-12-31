@@ -18,6 +18,7 @@ class Parser {
     registry;
     escaped;
     index = 0;
+    tail = 0;
     // Avoid searching the same line again after a count modifier with an unknown function
     noCountMatchBefore = 0;
     findings = [];
@@ -35,10 +36,11 @@ class Parser {
      */
     static parse(code, registry, escaped = "\\]") {
         const parser = new Parser(code, registry, escaped);
-        return { calls: parser.top(), findings: parser.findings };
+        return { calls: parser.top(), findings: parser.findings, tail: parser.tail };
     }
     top() {
         const calls = [];
+        const strays = [];
         // Track literal opening brackets so matched pairs remain valid text
         let open = 0;
         while (this.index < this.code.length) {
@@ -61,11 +63,15 @@ class Parser {
             else if (char === "]") {
                 if (open)
                     open--;
-                else {
-                    this.find(types_1.Rule.strayBracket, this.index, this.index + 1, `Unmatched ] is printed as text (escape it: ${this.escaped})`);
-                }
+                else
+                    strays.push(this.index);
             }
             this.index++;
+        }
+        this.tail = calls.at(-1)?.end ?? 0;
+        for (const at of strays) {
+            const hint = at < this.tail ? `escape it: ${this.escaped}` : "remove it if it is not intended";
+            this.find(types_1.Rule.strayBracket, at, at + 1, `Unmatched ] is printed as text (${hint})`);
         }
         return calls;
     }

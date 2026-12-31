@@ -56,11 +56,18 @@ const harness_1 = require("./support/harness");
         strict_1.default.deepEqual((0, harness_1.rulesIn)("[1] and [2]"), []);
     });
     (0, node_test_1.it)("warns about unmatched top-level closing brackets", () => {
-        const [problem] = (0, harness_1.lint)("Done]");
+        const [problem] = (0, harness_1.lint)("Done] $ping");
         strict_1.default.equal(problem.rule, __1.Rule.strayBracket);
         strict_1.default.equal(problem.column, 5);
         // Direct ForgeScript input requires a single escape character
         strict_1.default.ok(problem.message.endsWith("escape it: \\])"));
+    });
+    (0, node_test_1.it)("does not suggest an escape after the last call because ForgeScript prints the backslash", () => {
+        for (const code of ["Done]", "$ping]"]) {
+            const [problem] = (0, harness_1.lint)(code);
+            strict_1.default.equal(problem.rule, __1.Rule.strayBracket);
+            strict_1.default.equal(problem.message, "Unmatched ] is printed as text (remove it if it is not intended)");
+        }
     });
 });
 (0, node_test_1.describe)("Argument values", () => {

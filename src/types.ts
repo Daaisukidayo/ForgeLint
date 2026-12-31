@@ -36,8 +36,10 @@ export enum Rule {
     modifierOrder = "modifier-order",
     /** A literal value does not match the argument type. */
     invalidArgument = "invalid-argument",
-    /** A condition contains an invalid operator or operand. */
+    /** A condition contains an invalid operator or operand, or its result never changes. */
     invalidCondition = "invalid-condition",
+    /** A condition without an operator depends on text that may not be `true`. */
+    textCondition = "text-condition",
     /** Whitespace affects the result of a comparison. */
     conditionSpaces = "condition-spaces",
     /** An `$else` or `$elseIf` branch appears outside the first argument of `$ifx`. */
@@ -126,6 +128,11 @@ export interface IFunctionInfo {
     opaque?: boolean
     /** The body of a custom function, when available. */
     code?: string
+    /**
+     * The declared output types, such as `Boolean`. An omitted value means that the provider declares no output.
+     * An array from an installed package is `Unknown[]` because its element type is not available at runtime.
+     */
+    output?: string[]
 }
 
 /** Project settings for the CLI. Relative paths resolve from the configuration directory. */

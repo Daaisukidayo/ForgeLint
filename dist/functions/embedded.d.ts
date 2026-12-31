@@ -23,8 +23,11 @@ export declare function validEscapes(text: string): boolean;
 export declare function indentAt(source: string, offset: number): string;
 /** Decodes a string literal and records the source offsets for each character. */
 export declare function cook(source: string, literal: ILiteral): IEmbedded;
-/** Maps problems to file positions and attaches available bracket fixes. */
-export declare function problemsInFile(problems: IProblem[], embedded: IEmbedded, starts: number[], source: string): IProblem[];
+/**
+ * Maps problems to file positions and attaches available bracket fixes.
+ * @param tail The offset after the last top-level call.
+ */
+export declare function problemsInFile(problems: IProblem[], embedded: IEmbedded, starts: number[], source: string, tail: number): IProblem[];
 /** Maps formatting edits to file positions and skips edits that would modify an escape sequence. */
 export declare function editsInFile(source: string, embedded: IEmbedded, edits: IEdit[]): IEdit[];
 //# sourceMappingURL=embedded.d.ts.map

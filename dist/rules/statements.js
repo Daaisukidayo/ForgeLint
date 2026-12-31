@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.endsReturn = void 0;
 exports.misplacedElses = misplacedElses;
 exports.afterStop = afterStop;
+exports.since = since;
 exports.misplacedStatements = misplacedStatements;
 const types_1 = require("../types");
 const arguments_1 = require("./arguments");
@@ -88,6 +90,11 @@ const ENDS_ALL = new Map([
     ["$awaitModalSubmit", "filter"],
     ["$suppressErrors", "code"],
 ]);
+const listed = (call, table, i) => table.has(call.fn.name) && table.get(call.fn.name) === (0, arguments_1.getArg)(call.fn, i)?.name;
+const endsAll = (call, i) => !(0, calls_1.isBuiltIn)(call) || listed(call, ENDS_ALL, i);
+/** Checks whether an argument handles `$return` itself, so the statement does not end the enclosing code. */
+const endsReturn = (call, i, version) => endsAll(call, i) || (listed(call, RETURNS, i) && (call.fn.name !== "$loop" || since(version, "2.2.0")));
+exports.endsReturn = endsReturn;
 /**
  * Finds control flow statements outside supported scopes.
  * @param ends The statements handled by the enclosing scope.
@@ -97,17 +104,14 @@ function misplacedStatements(calls, ends, version) {
         if ((0, calls_1.isInert)(call))
             return [];
         const { name } = call.fn;
-        const known = (0, calls_1.isBuiltIn)(call);
-        const listed = (table, i) => table.has(name) && table.get(name) === (0, arguments_1.getArg)(call.fn, i)?.name;
         const found = call.fields.flatMap((field, i) => {
-            const all = !known || listed(ENDS_ALL, i);
             const inner = {
-                loop: ends.loop || all || listed(LOOPS, i),
-                return: ends.return || all || (listed(RETURNS, i) && (name !== "$loop" || since(version, "2.2.0"))),
+                loop: ends.loop || endsAll(call, i) || listed(call, LOOPS, i),
+                return: ends.return || (0, exports.endsReturn)(call, i, version),
             };
             return misplacedStatements(field.calls, inner, version);
         });
-        if (!known)
+        if (!(0, calls_1.isBuiltIn)(call))
             return found;
         const misplaced = ((name === "$break" || name === "$continue") && !ends.loop) || (name === "$return" && !ends.return);
         if (!misplaced)

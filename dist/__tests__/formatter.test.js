@@ -25,6 +25,29 @@ const code = (...lines) => lines.join("\n");
         const text = code("$title[Hi]", "   Some text", "      $username", "$description[", "  line one", "  $get[x]", "]");
         strict_1.default.equal((0, harness_1.format)(text), text);
     });
+    (0, node_test_1.it)("preserves whitespace between outputs in an argument", () => {
+        for (const text of [
+            code("$description[$username", "$userTag]"),
+            code("$let[x;$message[0]  ", "", "$message[1]]"),
+            code("$title[$greet[a]", "$greet[b]]"),
+            code("$description[$mentioned[0]", "$userTag]"),
+            // ForgeScript ignores $! here
+            code("$let[x;$!if[true;Bot;Member]", "$sum[1;2]]"),
+        ])
+            strict_1.default.equal((0, harness_1.format)(text, 4), text);
+    });
+    (0, node_test_1.it)("preserves whitespace between outputs in a condition", () => {
+        for (const text of [
+            code("$if[$message==$get[first]", "$get[second];Y;N]"),
+            code("$and[1==1;$message==$get[first]", "$get[second]]"),
+        ])
+            strict_1.default.equal((0, harness_1.format)(text, 4), text);
+        strict_1.default.equal((0, harness_1.format)(code("$if[$message==$get[first]", "$get[second];", "$username", "$userTag", "]"), 4), code("$if[$message==$get[first]", "$get[second];", "    $username", "    $userTag", "]"));
+    });
+    (0, node_test_1.it)("indents calls without output in an argument and all calls in a branch", () => {
+        strict_1.default.equal((0, harness_1.format)(code("$sendMessage[$channelID;", "$title[a]", "$username", "$!userTag", "]"), 4), code("$sendMessage[$channelID;", "    $title[a]", "    $username", "    $!userTag", "]"));
+        strict_1.default.equal((0, harness_1.format)(code("$if[1==1;", "$if[2==2;a]", "$if[3==3;b]", "]"), 4), code("$if[1==1;", "    $if[2==2;a]", "    $if[3==3;b]", "]"));
+    });
     (0, node_test_1.it)("removes trailing whitespace after code and clears blank lines", () => {
         strict_1.default.equal((0, harness_1.format)("$let[a;1]   \n    \n$let[b;2]"), "$let[a;1]\n\n$let[b;2]");
     });

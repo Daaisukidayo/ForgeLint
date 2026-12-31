@@ -116,12 +116,16 @@ export function cook(source: string, literal: ILiteral): IEmbedded {
     }
 }
 
-/** Maps problems to file positions and attaches available bracket fixes. */
+/**
+ * Maps problems to file positions and attaches available bracket fixes.
+ * @param tail The offset after the last top-level call.
+ */
 export function problemsInFile(
     problems: IProblem[],
     embedded: IEmbedded,
     starts: number[],
-    source: string
+    source: string,
+    tail: number
 ): IProblem[] {
     // Insert the escape prefix before the original bracket
     const escape = embedded.escapedBracket.slice(0, -1)
@@ -130,7 +134,9 @@ export function problemsInFile(
         const start = embedded.map[problem.start]
         // JavaScript drops the backslash in \], so one more completes the escape
         const text = source[start] === "]" ? escape : source.startsWith("\\]", start) ? "\\" : ""
-        const fix = ESCAPABLE.has(problem.rule) && text ? { fix: { start, end: start, text } } : {}
+        // ForgeScript prints a backslash after the last call
+        const printed = problem.rule === Rule.strayBracket && problem.start >= tail
+        const fix = ESCAPABLE.has(problem.rule) && text && !printed ? { fix: { start, end: start, text } } : {}
         return { ...problem, start, end: embedded.map[problem.end], ...locate(starts, start), ...fix }
     })
 }

@@ -1,6 +1,6 @@
 # ForgeLint
 
-A linter and formatter for [ForgeScript](https://github.com/tryforge/ForgeScript) with support for custom functions, extensions and editor integrations.
+A linter and formatter for [ForgeScript](https://github.com/tryforge/ForgeScript) that finds errors in your code before your bot logs in.
 
 <a href="https://github.com/Daaisukidayo/ForgeLint/"><img src="https://img.shields.io/github/package-json/v/Daaisukidayo/ForgeLint/main?label=forge.lint&color=5c16d4" alt="forge.lint"></a>
 <a href="https://github.com/tryforge/ForgeScript/"><img src="https://img.shields.io/github/package-json/v/tryforge/ForgeScript/main?label=@tryforge/forgescript&color=5c16d4" alt="@tryforge/forgescript"></a>
@@ -38,7 +38,7 @@ A linter and formatter for [ForgeScript](https://github.com/tryforge/ForgeScript
 
 ## Installation
 
-The CLI and the extension require **Node.js 22** or later and **ForgeScript 2.0.0** or later. Install ForgeLint in your bot's project.
+The CLI and the extension require **Node.js 22.12** or later and **ForgeScript 2.0.0** or later. Install ForgeLint in your bot's project.
 
 | Release | CLI only | Bot extension |
 |---|---|---|
@@ -89,6 +89,7 @@ Register ForgeLint in the client's `extensions` array. It checks commands, slash
 ```js
 const { ForgeClient } = require("@tryforge/forgescript")
 const { ForgeLint } = require("forge.lint")
+process.loadEnvFile()
 
 const client = new ForgeClient({
     intents: ["Guilds", "GuildMessages", "MessageContent"],
@@ -106,7 +107,7 @@ client.commands.add({
 client.login(process.env.DISCORD_TOKEN)
 ```
 
-Set `DISCORD_TOKEN` and enable the Message Content intent to try `!ping`.
+Create a `.env` file with `DISCORD_TOKEN=your bot token` and enable the Message Content intent to try `!ping`.
 
 | Option | Type | Default | Description |
 |---|---|---|---|

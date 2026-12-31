@@ -15,6 +15,7 @@ const validateRules_1 = require("../functions/validateRules");
 const text_1 = require("../utils/text");
 const FunctionRegistry_1 = require("./FunctionRegistry");
 const Linter_1 = require("./Linter");
+const Parser_1 = require("./Parser");
 const Reporter_1 = require("./Reporter");
 /**
  * Checks registered commands, slash commands and custom functions before the client logs in.
@@ -96,8 +97,12 @@ class ForgeLint extends forgescript_1.ForgeExtension {
                 report.problems.push({ ...found, start, end: embedded?.event?.end ?? start, ...(0, text_1.locate)(starts, start) });
             }
             // For generated code, suggest both literal and JavaScript escape sequences
-            const problems = linter.lint(code, embedded?.escapedBracket ?? "\\] (\\\\] in a JS string)", custom);
-            report.problems.push(...(embedded && source ? (0, embedded_1.problemsInFile)(problems, embedded, starts, source.text) : problems));
+            const escaped = embedded?.escapedBracket ?? "\\] (\\\\] in a JS string)";
+            const parsed = Parser_1.Parser.parse(code, registry, escaped);
+            const problems = linter.lint(code, escaped, custom, parsed);
+            report.problems.push(...(embedded && source
+                ? (0, embedded_1.problemsInFile)(problems, embedded, starts, source.text, parsed.tail)
+                : problems));
             report.codes++;
             reports.set(key, report);
         }

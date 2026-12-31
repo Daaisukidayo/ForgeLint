@@ -40,12 +40,19 @@ $if[$get[roll]==6;
 <p>By default, ForgeLint infers the indentation step from nested calls and the containing property. It falls back to four spaces. Set <code>indent</code> to a positive integer or <code>&quot;tab&quot;</code> to override detection.</p>
 <p>With <code>alignToKey</code> enabled, the top-level calls start one level below the property and the closing delimiter aligns with the property. Set it to <code>false</code> to use the indentation of the first code line as the base.</p>
 <p>ForgeLint trims whitespace between code lines but preserves whitespace next to literal text and the contents of <code>$escapeCode</code>. When malformed brackets make the nesting ambiguous, normal formatting only corrects function name casing.</p>
-<h2 id="closing-brackets" class="tsd-anchor-link">Closing Brackets<a href="#closing-brackets" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>A literal <code>]</code> inside an argument can end a function call too early. Escape it as <code>\]</code> in ForgeScript. A regular JavaScript string needs a second backslash because JavaScript decodes the first escape.</p>
-<pre><code class="js"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-7">regular</span><span class="hl-1"> = </span><span class="hl-2">&quot;$description[[Docs</span><span class="hl-9">\\</span><span class="hl-2">](https://docs.botforge.org)]&quot;</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-7">raw</span><span class="hl-1"> = </span><span class="hl-4">String</span><span class="hl-1">.</span><span class="hl-0">raw</span><span class="hl-2">`$description[[Docs</span><span class="hl-9">\]</span><span class="hl-2">(https://docs.botforge.org)]`</span>
+<p>Inside an argument, including the condition of <code>$if</code>, ForgeLint also preserves whitespace between two calls that return text. In the following example, the line break and the lack of indentation are part of the description.</p>
+<pre><code class="text">$description[$username
+$userTag]
 </code><button type="button">Copy</button></pre>
 
-<p>Both values pass the same text to ForgeScript.</p>
+<p>At the top level and in the branches of functions such as <code>$if</code>, whitespace between calls counts as indentation. This also applies to functions that return text without declaring it in ForgeScript, such as <code>$try</code>.</p>
+<h2 id="closing-brackets" class="tsd-anchor-link">Closing Brackets<a href="#closing-brackets" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>A literal <code>]</code> inside an argument can end a function call too early. Escape it as <code>\]</code>. In a JavaScript string, write <code>\\]</code> because JavaScript removes the first backslash.</p>
+<pre><code class="js"><span class="hl-3">module</span><span class="hl-1">.</span><span class="hl-3">exports</span><span class="hl-1"> = {</span><br/><span class="hl-1">    </span><span class="hl-4">name:</span><span class="hl-1"> </span><span class="hl-2">&quot;docs&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-4">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;messageCreate&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-4">code:</span><span class="hl-1"> </span><span class="hl-2">`</span><br/><span class="hl-2">        $description[Read the [docs</span><span class="hl-9">\\</span><span class="hl-2">](https://docs.botforge.org)]</span><br/><span class="hl-2">    `</span><br/><span class="hl-1">}</span>
+</code><button type="button">Copy</button></pre>
+
+<p>The description becomes <code>Read the [docs](https://docs.botforge.org)</code>.</p>
+<p>After the last function call in a block, ForgeScript prints the backslash instead of removing it. ForgeLint reports an unmatched <code>]</code> there without suggesting an escape.</p>
 <pre><code class="bash"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">forgelint</span><span class="hl-1"> </span><span class="hl-6">--fix-brackets</span>
 </code><button type="button">Copy</button></pre>
 

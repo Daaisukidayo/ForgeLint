@@ -38,8 +38,10 @@ var Rule;
     Rule["modifierOrder"] = "modifier-order";
     /** A literal value does not match the argument type. */
     Rule["invalidArgument"] = "invalid-argument";
-    /** A condition contains an invalid operator or operand. */
+    /** A condition contains an invalid operator or operand, or its result never changes. */
     Rule["invalidCondition"] = "invalid-condition";
+    /** A condition without an operator depends on text that may not be `true`. */
+    Rule["textCondition"] = "text-condition";
     /** Whitespace affects the result of a comparison. */
     Rule["conditionSpaces"] = "condition-spaces";
     /** An `$else` or `$elseIf` branch appears outside the first argument of `$ifx`. */

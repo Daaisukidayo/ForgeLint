@@ -21,6 +21,7 @@ export declare class Layout {
     constructor(code: string, calls: ICall[], options: IFormatOptions, indent?: number | "tab");
     /** Collects whitespace edits between code lines. */
     edits(): IEdit[];
+    /** @param isValue Whether the calls form a single value, such as a condition, and not a branch of code. */
     private collect;
     /**
      * Trims trailing whitespace and indents the next line.

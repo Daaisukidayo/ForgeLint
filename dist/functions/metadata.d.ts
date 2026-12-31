@@ -7,6 +7,8 @@ export interface IFunctionMetadata {
     unwrap?: boolean;
     deprecated?: boolean;
     description?: string;
+    /** The names of the output types. */
+    output?: string[];
     args?: Array<{
         name: string;
         type: string;

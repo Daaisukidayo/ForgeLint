@@ -15,7 +15,7 @@ Remove bot tokens and other credentials before sharing code or logs.
 
 ## Development Setup
 
-ForgeLint supports Node.js 22 and later. Use a recent Node.js 22 or 24 release for development.
+ForgeLint supports Node.js 22.12 and later. Use a recent Node.js 22 or 24 release for development.
 
 ```bash
 git clone --branch dev https://github.com/Daaisukidayo/ForgeLint.git

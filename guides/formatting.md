@@ -39,16 +39,32 @@ With `alignToKey` enabled, the top-level calls start one level below the propert
 
 ForgeLint trims whitespace between code lines but preserves whitespace next to literal text and the contents of `$escapeCode`. When malformed brackets make the nesting ambiguous, normal formatting only corrects function name casing.
 
-## Closing Brackets
+Inside an argument, including the condition of `$if`, ForgeLint also preserves whitespace between two calls that return text. In the following example, the line break and the lack of indentation are part of the description.
 
-A literal `]` inside an argument can end a function call too early. Escape it as `\]` in ForgeScript. A regular JavaScript string needs a second backslash because JavaScript decodes the first escape.
-
-```js
-const regular = "$description[[Docs\\](https://docs.botforge.org)]"
-const raw = String.raw`$description[[Docs\](https://docs.botforge.org)]`
+```text
+$description[$username
+$userTag]
 ```
 
-Both values pass the same text to ForgeScript.
+At the top level and in the branches of functions such as `$if`, whitespace between calls counts as indentation. This also applies to functions that return text without declaring it in ForgeScript, such as `$try`.
+
+## Closing Brackets
+
+A literal `]` inside an argument can end a function call too early. Escape it as `\]`. In a JavaScript string, write `\\]` because JavaScript removes the first backslash.
+
+```js
+module.exports = {
+    name: "docs",
+    type: "messageCreate",
+    code: `
+        $description[Read the [docs\\](https://docs.botforge.org)]
+    `
+}
+```
+
+The description becomes `Read the [docs](https://docs.botforge.org)`.
+
+After the last function call in a block, ForgeScript prints the backslash instead of removing it. ForgeLint reports an unmatched `]` there without suggesting an escape.
 
 ```bash
 npx forgelint --fix-brackets

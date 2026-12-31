@@ -14,7 +14,7 @@ const replacedVariable = (call: ICall) => (READS.has(call.fn.name) || call.fn.na
 const OPAQUE = new Set(["$eval", "$djsEval", "$callFunction", "$callLocalFunction"])
 
 /** Collects executable calls and skips the contents of comments and escaped code. */
-const running = (calls: ICall[]): ICall[] =>
+export const running = (calls: ICall[]): ICall[] =>
     calls.flatMap((call) => (isInert(call) ? [] : [call, ...running(call.fields.flatMap((field) => field.calls))]))
 
 /** Finds unused assignments unless a dynamic call could read arbitrary variables. */
@@ -58,7 +58,7 @@ function unusedVariables(live: ICall[], readsOf: (fn: IFunctionInfo) => Set<stri
 }
 
 /** Functions that set a variable for `$get`. */
-const SETS = new Set(["$let", "$letSum", "$letSub", "$letMulti", "$letDivide"])
+export const SETS = new Set(["$let", "$letSum", "$letSub", "$letMulti", "$letDivide"])
 
 /** ForgeScript functions that store a variable for `$env`. */
 const ENV_SETTERS = new Set(
@@ -77,24 +77,29 @@ const VARIABLE_ARG = /variable( name)?$|^var\d$|^params$/i
 /** Functions that can set variables from code outside the text. */
 const SETS_UNSEEN = new Set(["$eval", "$djsEval"])
 
-/** Finds reads without a known assignment. Skip this check when external code may write variables. */
-function undefinedVariables(live: ICall[]): IFinding[] {
+/**
+ * Returns all assignments, or `null` if external code or a dynamic name may set any variable.
+ * @param functions The functions that count as assignments.
+ */
+export function assignmentsIn(live: ICall[], functions = SETS): ICall[] | null {
     const hides = (call: ICall) => (call.fn.opaque && call.fn.code === undefined) || SETS_UNSEEN.has(call.fn.name)
-    if (live.some((call) => hides(call) || replacedVariable(call))) return []
+    if (live.some((call) => hides(call) || replacedVariable(call))) return null
 
-    const set = new Set<string>()
+    const sets = live.filter((call) => functions.has(call.fn.name))
+    return sets.every((call) => typeof call.fields[0]?.literal === "string") ? sets : null
+}
+
+/** Finds reads without a known assignment. */
+function undefinedVariables(live: ICall[]): IFinding[] {
+    const assignments = assignmentsIn(live)
+    if (!assignments) return []
+
+    const set = new Set(assignments.map((call) => call.fields[0].literal!))
     const got = new Map<string, IField>()
 
-    for (const call of live) {
-        const field = call.fields[0]
-        const name = field?.literal
-        if (call.fn.name === "$get") {
-            if (name && !got.has(name)) got.set(name, field)
-        } else if (SETS.has(call.fn.name)) {
-            // A dynamic assignment could define any referenced name
-            if (name == null) return []
-            set.add(name)
-        }
+    for (const { fn, fields } of live) {
+        const name = fields[0]?.literal
+        if (fn.name === "$get" && name && !got.has(name)) got.set(name, fields[0])
     }
 
     return [...got]

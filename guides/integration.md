@@ -60,9 +60,10 @@ The main `forge.lint` entry point uses the project's installed ForgeScript packa
 ```js
 const { Project, Reporter } = require("forge.lint")
 
+const reporter = new Reporter()
 const project = new Project({ include: ["commands"] })
 const reports = project.check()
-const errors = new Reporter().print(reports, project.functions.functions.length, project.notes)
+const errors = reporter.print(reports, project.functions.functions.length, project.notes)
 process.exitCode = errors ? 1 : 0
 ```
 

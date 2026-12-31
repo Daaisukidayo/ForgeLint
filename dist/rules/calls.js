@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isInert = exports.isComment = exports.isBuiltIn = void 0;
+exports.isInert = exports.isComment = exports.isBuiltIn = exports.RAW_OUTPUT = void 0;
 const text_1 = require("../utils/text");
+/** Functions that pass through their code output and ignore output modifiers. */
+exports.RAW_OUTPUT = new Set(["$if", "$elseIf", "$ifx", "$scope", "$switch"]);
 /** Checks that a function comes from ForgeScript itself. Extensions can override built-in names. */
 const isBuiltIn = (call) => call.fn.source === "ForgeScript";
 exports.isBuiltIn = isBuiltIn;

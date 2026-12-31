@@ -8,6 +8,7 @@ const calls_1 = require("../rules/calls");
 const conditions_1 = require("../rules/conditions");
 const directives_1 = require("../rules/directives");
 const statements_1 = require("../rules/statements");
+const values_1 = require("../rules/values");
 const variables_1 = require("../rules/variables");
 const types_1 = require("../types");
 const text_1 = require("../utils/text");
@@ -27,6 +28,7 @@ exports.DefaultSeverities = {
     [types_1.Rule.modifierOrder]: types_1.Severity.error,
     [types_1.Rule.invalidArgument]: types_1.Severity.error,
     [types_1.Rule.invalidCondition]: types_1.Severity.error,
+    [types_1.Rule.textCondition]: types_1.Severity.warning,
     [types_1.Rule.conditionSpaces]: types_1.Severity.warning,
     [types_1.Rule.misplacedElse]: types_1.Severity.error,
     [types_1.Rule.unreachableCode]: types_1.Severity.warning,
@@ -38,8 +40,6 @@ exports.DefaultSeverities = {
     [types_1.Rule.invalidDirective]: types_1.Severity.warning,
     [types_1.Rule.functionCase]: types_1.Severity.info,
 };
-/** Functions that pass through their code output and ignore output modifiers. */
-const RAW_OUTPUT = new Set(["$if", "$elseIf", "$ifx", "$scope", "$switch"]);
 /** Checks ForgeScript code and command events against the configured rules. */
 class Linter {
     registry;
@@ -89,8 +89,9 @@ class Linter {
         const starts = (0, text_1.lineStarts)(code);
         const { directives, findings: invalid } = (0, directives_1.directivesIn)(code, all, starts);
         const findings = [...parsed.findings, ...invalid];
+        const values = new values_1.Values(code, calls, this.registry, custom, this.version);
         for (const call of all)
-            findings.push(...this.check(code, call));
+            findings.push(...this.check(code, call, values));
         findings.push(...(0, statements_1.misplacedElses)(calls), ...(0, statements_1.afterStop)(code, calls, code.length));
         findings.push(...(0, statements_1.misplacedStatements)(calls, { loop: false, return: custom }, this.version));
         findings.push(...(0, variables_1.variableProblems)(calls, this.registry, custom));
@@ -124,7 +125,7 @@ class Linter {
         return setting ?? exports.DefaultSeverities[rule];
     }
     /** Applies the semantic checks for a single call. */
-    check(code, call) {
+    check(code, call, values) {
         const { fn, spelling } = call;
         const found = [];
         const written = code.slice(call.nameStart, call.nameEnd);
@@ -137,7 +138,7 @@ class Linter {
             });
         }
         // These functions ignore $! and $@[...], but $# still suppresses their errors
-        if ((0, calls_1.isBuiltIn)(call) && RAW_OUTPUT.has(fn.name) && (call.negated || call.count)) {
+        if ((0, calls_1.isBuiltIn)(call) && calls_1.RAW_OUTPUT.has(fn.name) && (call.negated || call.count)) {
             const modifiers = (call.negated ? "!" : "") + (call.count ?? "");
             found.push({
                 rule: types_1.Rule.ignoredModifier,
@@ -171,7 +172,7 @@ class Linter {
         call.fields.forEach((field, i) => {
             const arg = (0, arguments_1.getArg)(fn, i);
             if (arg?.condition)
-                found.push(...(0, conditions_1.conditionProblems)(code, field, arg.required, this.version));
+                found.push(...(0, conditions_1.conditionProblems)(code, field, arg.required, values, this.version));
         });
         const needed = (0, arguments_1.minimumArgs)(fn);
         if (call.fields.length < needed) {

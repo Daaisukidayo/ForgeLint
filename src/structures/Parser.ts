@@ -56,6 +56,8 @@ export interface IParsed {
     calls: ICall[]
     /** Syntax problems found during parsing. */
     findings: IFinding[]
+    /** The offset after the last top-level call. ForgeScript prints backslashes in the remaining text. */
+    tail: number
 }
 
 /** Function names start with a letter and may contain digits. */
@@ -72,6 +74,7 @@ export function flatten(calls: ICall[]): ICall[] {
 /** Parses ForgeScript and collects syntax problems without stopping at the first error. */
 export class Parser {
     private index = 0
+    private tail = 0
     // Avoid searching the same line again after a count modifier with an unknown function
     private noCountMatchBefore = 0
     private readonly findings: IFinding[] = []
@@ -91,11 +94,12 @@ export class Parser {
      */
     public static parse(code: string, registry: FunctionRegistry, escaped = "\\]"): IParsed {
         const parser = new Parser(code, registry, escaped)
-        return { calls: parser.top(), findings: parser.findings }
+        return { calls: parser.top(), findings: parser.findings, tail: parser.tail }
     }
 
     private top() {
         const calls: ICall[] = []
+        const strays: number[] = []
         // Track literal opening brackets so matched pairs remain valid text
         let open = 0
 
@@ -118,17 +122,16 @@ export class Parser {
             if (char === "[") open++
             else if (char === "]") {
                 if (open) open--
-                else {
-                    this.find(
-                        Rule.strayBracket,
-                        this.index,
-                        this.index + 1,
-                        `Unmatched ] is printed as text (escape it: ${this.escaped})`
-                    )
-                }
+                else strays.push(this.index)
             }
 
             this.index++
+        }
+
+        this.tail = calls.at(-1)?.end ?? 0
+        for (const at of strays) {
+            const hint = at < this.tail ? `escape it: ${this.escaped}` : "remove it if it is not intended"
+            this.find(Rule.strayBracket, at, at + 1, `Unmatched ] is printed as text (${hint})`)
         }
 
         return calls

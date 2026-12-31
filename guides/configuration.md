@@ -20,7 +20,7 @@ ForgeLint searches the working directory and its parents up to the nearest direc
 
 Relative paths in the configuration resolve from its directory. Explicit CLI paths resolve from the directory where you run the command and replace `include` for that run. Without a configuration file, the working directory is the project root.
 
-When scanning a directory, ForgeLint skips `node_modules`, hidden entries and TypeScript declaration files. It also skips `dist`, `build`, `docs` and `coverage` at the top level of each search. A nested directory such as `commands/docs` is still scanned.
+When scanning a directory, ForgeLint skips `node_modules` and hidden entries. It also skips `dist`, `build`, `docs` and `coverage` at the top level of each search. A nested directory such as `commands/docs` is still scanned.
 
 ## Project Options
 
@@ -58,7 +58,7 @@ module.exports = defineConfig({
 })
 ```
 
-An exclusion such as `tests` matches that name anywhere. A path such as `commands/legacy` matches that directory and its descendants. Use forward slashes in these paths. If your compiler writes to a directory such as `out`, exclude it to avoid checking the generated files alongside their sources.
+An exclusion such as `tests` matches that name anywhere. A path such as `commands/legacy` matches that directory and its descendants. Use forward slashes in these paths.
 
 ## Function Discovery
 
@@ -70,7 +70,7 @@ module.exports = {
 }
 ```
 
-ForgeLint loads `.js` modules in configured function directories. It can also extract declarations from source files in `include` without executing those files. Include your TypeScript sources so their declarations are available to the linter.
+ForgeLint loads `.js` modules in configured function directories. It can also extract declarations from source files in `include` without executing those files.
 
 Use `known` for functions generated at runtime. The leading dollar sign is optional. ForgeLint recognizes these names without validating their arguments.
 

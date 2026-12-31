@@ -74,6 +74,23 @@ const run = (code) => forgescript_1.Interpreter.run({ client, data: forgescript_
             [__1.Rule.strayBracket, "\\x5D", undefined],
         ]);
     });
+    (0, node_test_1.it)("suggests bracket fixes only where ForgeScript removes the backslash", () => {
+        const source = 'module.exports = { name: "stray", type: "messageCreate", code: `a] $ping b]` }';
+        const root = (0, harness_1.folder)({ "stray.js": source });
+        client.commands.load((0, node_path_1.relative)(process.cwd(), root));
+        const report = lint.check(client).find((candidate) => candidate.file.endsWith("stray.js"));
+        const at = source.indexOf("]");
+        strict_1.default.deepEqual(report.problems.map(({ rule, fix }) => [rule, fix]), [
+            [__1.Rule.strayBracket, { start: at, end: at, text: "\\\\" }],
+            [__1.Rule.strayBracket, undefined],
+        ]);
+    });
+    (0, node_test_1.it)("infers the results of registered custom functions", () => {
+        client.functions.add({ name: "coinCount", code: "$return[$sum[1;2]]" });
+        client.commands.add({ name: "coins", type: "messageCreate", code: "$if[$coinCount;yes]" });
+        const report = lint.check(client).find((candidate) => candidate.file === "messageCreate command coins");
+        strict_1.default.deepEqual(report.problems.map((problem) => problem.rule), [__1.Rule.invalidCondition]);
+    });
     (0, node_test_1.it)("reports dynamically generated code under the command label and source path", () => {
         const root = (0, harness_1.folder)({
             "built.js": "const x = 'abc'\nconst make = () => '$pnig'\nmodule.exports = [\n    { name: 'hole', type: 'messageCreate', code: `${x} $pnig` },\n    { name: 'made', type: 'messageCreate', code: make() },\n]\n",
@@ -146,6 +163,11 @@ const run = (code) => forgescript_1.Interpreter.run({ client, data: forgescript_
     (0, node_test_1.it)("accepts inline code through $escapeCode and $esc", async () => {
         strict_1.default.equal(await run("$isCodeValid[$escapeCode[$pnig]]"), "false");
         strict_1.default.equal(await run("$isCodeValid[$esc[$ping]]"), "true");
+    });
+    (0, node_test_1.it)("preserves whitespace between custom function outputs in $formatCode", async () => {
+        client.functions.add({ name: "shout", params: ["text"], code: "$env[text]!" });
+        const code = "$description[$shout[a]\n$shout[b]]";
+        strict_1.default.equal(await run(`$formatCode[$escapeCode[${code}]]`), code);
     });
     (0, node_test_1.it)("requires a positive integer for the $formatCode indentation level", async () => {
         const errors = [];

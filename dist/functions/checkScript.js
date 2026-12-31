@@ -21,7 +21,8 @@ function checkText(text, codes, linter, formatter, alignToKey = true) {
         const parsed = Parser_1.Parser.parse(code, linter.registry, escapedBracket);
         // Reuse the parse result only when both passes resolve function names identically
         const shared = formatter.registry === linter.registry ? parsed : undefined;
-        problems.push(...(0, embedded_1.problemsInFile)(linter.lint(code, escapedBracket, custom, parsed), embedded, starts, text));
+        const linted = linter.lint(code, escapedBracket, custom, parsed);
+        problems.push(...(0, embedded_1.problemsInFile)(linted, embedded, starts, text, parsed.tail));
         edits.push(...(0, embedded_1.editsInFile)(text, embedded, formatter.edits(code, { ...embedded, alignToKey }, shared)));
         if (event && found)
             problems.push({ ...found, start: event.start, end: event.end, ...(0, text_1.locate)(starts, event.start) });

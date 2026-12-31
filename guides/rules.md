@@ -37,11 +37,24 @@ The [formatting guide](formatting.md#closing-brackets) explains how to escape br
 
 | Rule | Default | Example | Behavior |
 |---|---|---|---|
-| `invalid-condition` | error | `1=1` | Use `==` for equality. Combine comparisons with `$and` or `$or`. |
+| `invalid-condition` | error | `1=1` | The operator is invalid or the condition always gives the same result. Combine comparisons with `$and` or `$or`. |
+| `text-condition` | warning | `$if[$message;yes]` | The condition passes only if the text is exactly `true`. Compare it with `==`. |
 | `condition-spaces` | warning | `$if[$get[x] == 1;yes]` | Equality comparisons include the surrounding spaces. |
 | `misplaced-else` | error | `$if[true;a]$else[b]` | The separate `$else` runs independently. Use the third argument of `$if` or a branch inside `$ifx`. |
 | `misplaced-statement` | error | `$break` outside a loop | The statement has no enclosing scope that can handle it. Use `$stop` to end a command. |
 | `unreachable-code` | warning | `$stop$message` | Code after `$stop` in the same scope never runs. |
+
+ForgeLint infers the possible values from literals, `$let` assignments, the results of custom functions and the output types declared by ForgeScript and extensions. The following conditions never pass.
+
+```text
+$let[name;Alex]
+$if[$get[name];yes]
+$if[$isBot==yes;yes]
+$if[$isBot>0;yes]
+$if[$isBot&&$isNumber[5];yes]
+```
+
+ForgeLint skips values that it cannot determine, such as `$env[name]`.
 
 The allowed scopes of `$break`, `$continue` and `$return` depend on the enclosing function and argument. ForgeLint also considers the installed version of ForgeScript. For example, `$loop` handles `$return` starting with ForgeScript 2.2.0.
 

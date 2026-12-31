@@ -187,11 +187,11 @@ module.exports.default = new FakeEventHandler({ name: "fakeEvent" })`;
     });
     (0, node_test_1.it)("escapes one closing bracket per block on each pass", () => {
         const root = (0, harness_1.folder)({
-            "a.js": "module.exports = [{ code: `$title[[a](b) [c](d)]` }, { code: String.raw`$title[[x](y)] ]` }, { code: `$title[[a]$description[[b](c)] d]` }]",
+            "a.js": "module.exports = [{ code: `$title[[a](b) [c](d)]` }, { code: String.raw`$title[[x](y)] ] $ping` }, { code: `$title[[a]$description[[b](c)] d]` }]",
         });
         const [report] = new __1.Project({}, root).check(undefined, true);
         // Escaping one bracket exposes the next premature closing bracket
-        strict_1.default.equal(report.formatted, "module.exports = [{ code: `$title[[a\\\\](b) [c\\\\](d)]` }, { code: String.raw`$title[[x\\](y)] \\]` }, { code: `$title[[a\\\\]$description[[b\\\\](c)] d]` }]");
+        strict_1.default.equal(report.formatted, "module.exports = [{ code: `$title[[a\\\\](b) [c\\\\](d)]` }, { code: String.raw`$title[[x\\](y)] \\] $ping` }, { code: `$title[[a\\\\]$description[[b\\\\](c)] d]` }]");
         strict_1.default.deepEqual(report.problems, []);
         strict_1.default.equal(new __1.Project({}, root).check()[0].formatted, undefined);
     });
