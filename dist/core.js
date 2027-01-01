@@ -15,8 +15,8 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fromMetadata = exports.checkScript = void 0;
-var check_1 = require("./functions/check");
-Object.defineProperty(exports, "checkScript", { enumerable: true, get: function () { return check_1.checkScript; } });
+var checkScript_1 = require("./functions/checkScript");
+Object.defineProperty(exports, "checkScript", { enumerable: true, get: function () { return checkScript_1.checkScript; } });
 var metadata_1 = require("./functions/metadata");
 Object.defineProperty(exports, "fromMetadata", { enumerable: true, get: function () { return metadata_1.fromMetadata; } });
 __exportStar(require("./structures/Formatter"), exports);

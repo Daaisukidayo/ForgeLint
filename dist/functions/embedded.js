@@ -1,25 +1,33 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.HOLE = void 0;
+exports.validEscapes = validEscapes;
 exports.indentAt = indentAt;
 exports.cook = cook;
 exports.problemsInFile = problemsInFile;
 exports.editsInFile = editsInFile;
 const types_1 = require("../types");
-const text_1 = require("./text");
-/** Rules an escape before the `]` fixes. */
+const text_1 = require("../utils/text");
+/** Rules that support escaping a closing bracket. */
 const ESCAPABLE = new Set([types_1.Rule.unescapedBracket, types_1.Rule.strayBracket]);
-/** What a `${...}` reads as: no `$`, `[`, `]`, `;` or `\` to trip anything. */
-exports.HOLE = String.fromCharCode(0xfffc);
 const ESCAPES = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v" };
-/** LS and PS: a `\` before them is a line continuation too. */
-const SEPARATORS = String.fromCharCode(0x2028, 0x2029);
-/** @returns The character of a hex code point, nothing if it's broken. */
-const charOf = (hex) => {
-    const point = parseInt(hex, 16);
-    return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "";
-};
-/** @returns The indentation of the offset's line. */
+const NUMERIC_ESCAPE = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|(0)(?!\d))/y;
+function numericEscape(source, at) {
+    NUMERIC_ESCAPE.lastIndex = at;
+    const match = NUMERIC_ESCAPE.exec(source);
+    if (!match)
+        return null;
+    const point = parseInt(match[1] ?? match[2] ?? match[3] ?? match[4], 16);
+    return point <= 0x10ffff ? { point, end: NUMERIC_ESCAPE.lastIndex } : null;
+}
+/** Returns whether the text has no malformed or legacy octal escapes. */
+function validEscapes(text) {
+    for (let i = text.indexOf("\\"); i !== -1; i = text.indexOf("\\", i + 2)) {
+        if (/[xu\d]/.test(text[i + 1]) && !numericEscape(text, i))
+            return false;
+    }
+    return true;
+}
+/** Returns the indentation of the line containing the given offset. */
 function indentAt(source, offset) {
     let start = offset;
     while (start > 0 && source[start - 1] !== "\n")
@@ -29,26 +37,20 @@ function indentAt(source, offset) {
         end++;
     return source.slice(start, end);
 }
-/** @returns The string JavaScript makes of a literal, with each `${...}` as one `HOLE`. */
+/** Decodes a string literal and records the source offsets for each character. */
 function cook(source, literal) {
     let code = "";
     const map = [];
-    /** @param at The file offset `text` comes from. */
-    const push = (text, at) => {
-        for (let i = 0; i < text.length; i++)
+    /** Both halves of a surrogate pair can come from the same escape. */
+    const push = (char, at) => {
+        for (let i = 0; i < char.length; i++)
             map.push(at);
-        code += text;
+        code += char;
     };
-    const holes = [...literal.holes];
     let i = literal.start;
     while (i < literal.end) {
-        if (holes[0]?.[0] === i) {
-            push(exports.HOLE, i);
-            i = holes.shift()[1];
-            continue;
-        }
         const char = source[i];
-        // JS reads template line breaks as `\n`
+        // JavaScript normalizes template line endings to LF
         if (char === "\r") {
             push("\n", i);
             i += source[i + 1] === "\n" ? 2 : 1;
@@ -65,34 +67,20 @@ function cook(source, literal) {
             i += 2;
         }
         else if (next === "\r") {
-            // line continuation = nothing
+            // Line continuations produce no characters
             i += source[i + 2] === "\n" ? 3 : 2;
         }
-        else if (next === "\n" || (next && SEPARATORS.includes(next))) {
+        else if (next === "\n" || next === "\u2028" || next === "\u2029") {
             i += 2;
         }
-        else if (next === "x") {
-            push(charOf(source.slice(i + 2, i + 4)), i);
-            i += 4;
-        }
-        else if (next === "u" && source[i + 2] === "{") {
-            // a `}` past the literal = broken escape, don't jump there
-            const close = source.indexOf("}", i);
-            const end = close === -1 || close >= literal.end ? literal.end : close;
-            push(charOf(source.slice(i + 3, end)), i);
-            i = end + 1;
-        }
-        else if (next === "u") {
-            push(charOf(source.slice(i + 2, i + 6)), i);
-            i += 6;
-        }
-        else if (next === "0" && !/\d/.test(source[i + 2] ?? "")) {
-            push("\0", i);
-            i += 2;
+        else if (next === "x" || next === "u" || next === "0") {
+            const escape = numericEscape(source, i);
+            push(String.fromCodePoint(escape.point), i);
+            i = escape.end;
         }
         else {
-            // `\\`, `` \` ``, `\$`, quotes
-            push(next ?? "", i);
+            // Decode escaped punctuation and delimiters
+            push(next ?? char, i);
             i += 2;
         }
     }
@@ -104,19 +92,27 @@ function cook(source, literal) {
         indent: indentAt(source, literal.start),
         escapedBracket: literal.raw ? "\\]" : "\\\\]",
         event: literal.event,
+        custom: literal.custom,
     };
 }
-/** @returns The problems with the file's offsets, lines and columns, and a `fix` for each `]` an escape fixes. */
-function problemsInFile(problems, embedded, starts) {
-    // as the file writes it, w/o the `]`
+/**
+ * Maps problems to file positions and attaches available bracket fixes.
+ * @param tail The offset after the last top-level call.
+ */
+function problemsInFile(problems, embedded, starts, source, tail) {
+    // Insert the escape prefix before the original bracket
     const escape = embedded.escapedBracket.slice(0, -1);
     return problems.map((problem) => {
         const start = embedded.map[problem.start];
-        const fix = ESCAPABLE.has(problem.rule) ? { fix: { start, end: start, text: escape } } : {};
+        // JavaScript drops the backslash in \], so one more completes the escape
+        const text = source[start] === "]" ? escape : source.startsWith("\\]", start) ? "\\" : "";
+        // ForgeScript prints a backslash after the last call
+        const printed = problem.rule === types_1.Rule.strayBracket && problem.start >= tail;
+        const fix = ESCAPABLE.has(problem.rule) && text && !printed ? { fix: { start, end: start, text } } : {};
         return { ...problem, start, end: embedded.map[problem.end], ...(0, text_1.locate)(starts, start), ...fix };
     });
 }
-/** @returns The code's edits as file edits. Ones that would touch an escape are dropped. */
+/** Maps formatting edits to file positions and skips edits that would modify an escape sequence. */
 function editsInFile(source, embedded, edits) {
     return edits.flatMap((edit) => {
         const start = embedded.map[edit.start];

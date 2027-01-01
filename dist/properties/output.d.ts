@@ -1,8 +1,8 @@
-/** What `$lintCode` returns. */
+/** Output formats supported by `$lintCode`. */
 export declare enum LintOutput {
-    /** The default: `[{ rule, severity, message, line, column }]`. */
+    /** An array of problems with the rule, severity, message, line and column. */
     json = "json",
-    /** A line per problem: `1:5 error Unknown function $x (unknown-function)`. */
+    /** One line per problem, including the source position and rule name. */
     text = "text"
 }
 //# sourceMappingURL=output.d.ts.map

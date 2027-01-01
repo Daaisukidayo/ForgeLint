@@ -1,42 +1,50 @@
-import { IEdit } from "../structures/Formatter"
-import { IProblem, Rule } from "../types"
-import { ILiteral } from "./script"
-import { locate } from "./text"
+import type { IEdit } from "../structures/Formatter"
+import { type IProblem, Rule } from "../types"
+import type { ILiteral } from "./scanScript"
+import { locate } from "../utils/text"
 
-/** ForgeScript inside a file. */
+/** A decoded ForgeScript string with a mapping to the original source file. */
 export interface IEmbedded {
-    /** The code as ForgeScript gets it. */
     code: string
-    /** The file offset of each code character, plus the end's at `code.length`. */
+    /** Source offsets for each decoded UTF-16 code unit and the exclusive end of the block. */
     map: number[]
-    /** Whether a real line break is here, not an escaped `\n`. */
+    /** Identifies physical line breaks in the original file. */
     isLineBreak: (index: number) => boolean
-    /** The indentation of the file line the code starts on. */
+    /** The indentation of the source line containing the block. */
     indent: string
-    /** How an escaped `]` is written here: `\\]` in a JavaScript string, `\]` in `String.raw`. */
+    /** The escape sequence for a literal closing bracket in this string. */
     escapedBracket: string
-    /** Its command's `type`, as `ILiteral` has it. */
+    /** The command event name and its source range, when available. */
     event?: ILiteral["event"]
+    /** Whether this block belongs to a custom function or an object that does not identify a command. */
+    custom?: boolean
 }
 
-/** Rules an escape before the `]` fixes. */
+/** Rules that support escaping a closing bracket. */
 const ESCAPABLE = new Set([Rule.unescapedBracket, Rule.strayBracket])
-
-/** What a `${...}` reads as: no `$`, `[`, `]`, `;` or `\` to trip anything. */
-export const HOLE = String.fromCharCode(0xfffc)
 
 const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v" }
 
-/** LS and PS: a `\` before them is a line continuation too. */
-const SEPARATORS = String.fromCharCode(0x2028, 0x2029)
+const NUMERIC_ESCAPE = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|(0)(?!\d))/y
 
-/** @returns The character of a hex code point, nothing if it's broken. */
-const charOf = (hex: string) => {
-    const point = parseInt(hex, 16)
-    return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : ""
+function numericEscape(source: string, at: number) {
+    NUMERIC_ESCAPE.lastIndex = at
+    const match = NUMERIC_ESCAPE.exec(source)
+    if (!match) return null
+
+    const point = parseInt(match[1] ?? match[2] ?? match[3] ?? match[4], 16)
+    return point <= 0x10ffff ? { point, end: NUMERIC_ESCAPE.lastIndex } : null
 }
 
-/** @returns The indentation of the offset's line. */
+/** Returns whether the text has no malformed or legacy octal escapes. */
+export function validEscapes(text: string) {
+    for (let i = text.indexOf("\\"); i !== -1; i = text.indexOf("\\", i + 2)) {
+        if (/[xu\d]/.test(text[i + 1]) && !numericEscape(text, i)) return false
+    }
+    return true
+}
+
+/** Returns the indentation of the line containing the given offset. */
 export function indentAt(source: string, offset: number) {
     let start = offset
     while (start > 0 && source[start - 1] !== "\n") start--
@@ -46,29 +54,22 @@ export function indentAt(source: string, offset: number) {
     return source.slice(start, end)
 }
 
-/** @returns The string JavaScript makes of a literal, with each `${...}` as one `HOLE`. */
+/** Decodes a string literal and records the source offsets for each character. */
 export function cook(source: string, literal: ILiteral): IEmbedded {
     let code = ""
     const map: number[] = []
-    /** @param at The file offset `text` comes from. */
-    const push = (text: string, at: number) => {
-        for (let i = 0; i < text.length; i++) map.push(at)
-        code += text
+    /** Both halves of a surrogate pair can come from the same escape. */
+    const push = (char: string, at: number) => {
+        for (let i = 0; i < char.length; i++) map.push(at)
+        code += char
     }
 
-    const holes = [...literal.holes]
     let i = literal.start
 
     while (i < literal.end) {
-        if (holes[0]?.[0] === i) {
-            push(HOLE, i)
-            i = holes.shift()![1]
-            continue
-        }
-
         const char = source[i]
 
-        // JS reads template line breaks as `\n`
+        // JavaScript normalizes template line endings to LF
         if (char === "\r") {
             push("\n", i)
             i += source[i + 1] === "\n" ? 2 : 1
@@ -87,28 +88,17 @@ export function cook(source: string, literal: ILiteral): IEmbedded {
             push(ESCAPES[next], i)
             i += 2
         } else if (next === "\r") {
-            // line continuation = nothing
+            // Line continuations produce no characters
             i += source[i + 2] === "\n" ? 3 : 2
-        } else if (next === "\n" || (next && SEPARATORS.includes(next))) {
+        } else if (next === "\n" || next === "\u2028" || next === "\u2029") {
             i += 2
-        } else if (next === "x") {
-            push(charOf(source.slice(i + 2, i + 4)), i)
-            i += 4
-        } else if (next === "u" && source[i + 2] === "{") {
-            // a `}` past the literal = broken escape, don't jump there
-            const close = source.indexOf("}", i)
-            const end = close === -1 || close >= literal.end ? literal.end : close
-            push(charOf(source.slice(i + 3, end)), i)
-            i = end + 1
-        } else if (next === "u") {
-            push(charOf(source.slice(i + 2, i + 6)), i)
-            i += 6
-        } else if (next === "0" && !/\d/.test(source[i + 2] ?? "")) {
-            push("\0", i)
-            i += 2
+        } else if (next === "x" || next === "u" || next === "0") {
+            const escape = numericEscape(source, i)!
+            push(String.fromCodePoint(escape.point), i)
+            i = escape.end
         } else {
-            // `\\`, `` \` ``, `\$`, quotes
-            push(next ?? "", i)
+            // Decode escaped punctuation and delimiters
+            push(next ?? char, i)
             i += 2
         }
     }
@@ -122,22 +112,36 @@ export function cook(source: string, literal: ILiteral): IEmbedded {
         indent: indentAt(source, literal.start),
         escapedBracket: literal.raw ? "\\]" : "\\\\]",
         event: literal.event,
+        custom: literal.custom,
     }
 }
 
-/** @returns The problems with the file's offsets, lines and columns, and a `fix` for each `]` an escape fixes. */
-export function problemsInFile(problems: IProblem[], embedded: IEmbedded, starts: number[]): IProblem[] {
-    // as the file writes it, w/o the `]`
+/**
+ * Maps problems to file positions and attaches available bracket fixes.
+ * @param tail The offset after the last top-level call.
+ */
+export function problemsInFile(
+    problems: IProblem[],
+    embedded: IEmbedded,
+    starts: number[],
+    source: string,
+    tail: number
+): IProblem[] {
+    // Insert the escape prefix before the original bracket
     const escape = embedded.escapedBracket.slice(0, -1)
 
     return problems.map((problem) => {
         const start = embedded.map[problem.start]
-        const fix = ESCAPABLE.has(problem.rule) ? { fix: { start, end: start, text: escape } } : {}
+        // JavaScript drops the backslash in \], so one more completes the escape
+        const text = source[start] === "]" ? escape : source.startsWith("\\]", start) ? "\\" : ""
+        // ForgeScript prints a backslash after the last call
+        const printed = problem.rule === Rule.strayBracket && problem.start >= tail
+        const fix = ESCAPABLE.has(problem.rule) && text && !printed ? { fix: { start, end: start, text } } : {}
         return { ...problem, start, end: embedded.map[problem.end], ...locate(starts, start), ...fix }
     })
 }
 
-/** @returns The code's edits as file edits. Ones that would touch an escape are dropped. */
+/** Maps formatting edits to file positions and skips edits that would modify an escape sequence. */
 export function editsInFile(source: string, embedded: IEmbedded, edits: IEdit[]): IEdit[] {
     return edits.flatMap((edit) => {
         const start = embedded.map[edit.start]

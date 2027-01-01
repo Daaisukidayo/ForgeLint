@@ -1,5 +1,5 @@
-export { checkScript } from "./functions/check"
-export type { IScriptOptions } from "./functions/check"
+export { checkScript } from "./functions/checkScript"
+export type { IScriptOptions } from "./functions/checkScript"
 export { fromMetadata } from "./functions/metadata"
 export type { IFunctionMetadata } from "./functions/metadata"
 export * from "./structures/Formatter"

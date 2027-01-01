@@ -1,75 +1,97 @@
-import { IFunctionInfo, Rule } from "../types";
-import { FunctionRegistry } from "./FunctionRegistry";
-/** A call's argument. */
+import { type IFunctionInfo, Rule } from "../types";
+import type { FunctionRegistry } from "./FunctionRegistry";
+/** A single argument field in a function call. */
 export interface IField {
     start: number;
-    /** The offset of the `;` or `]` after it, or the code's length if unclosed. */
+    /** The offset of the next separator, closing bracket or end of input. */
     end: number;
-    /** The functions right inside it. */
+    /** Function calls nested directly in this field. */
     calls: ICall[];
-    /** Its text with escapes resolved, `null` if a function is inside. */
+    /** The decoded literal value, or `null` if the field contains a function call. */
     literal: string | null;
 }
-/** A function call in code. */
+/** A parsed ForgeScript function call. */
 export interface ICall {
     fn: IFunctionInfo;
-    /** The name as declared, for example `$authorID` for `$AUTHORID`. */
+    /** The name as declared, e.g. `$authorID` for `$AUTHORID`. */
     spelling: string;
-    /** The `$`. */
+    /** The offset of the leading dollar sign. */
     start: number;
-    /** The name without `!`, `#` and `@[...]`. */
+    /** Whether `$!` suppresses the output. */
+    negated: boolean;
+    /** Whether `$#` suppresses errors. */
+    silent: boolean;
+    /** The count modifier as written, or `null` if omitted. */
+    count: string | null;
+    /** The first character of the function name after any modifiers. */
     nameStart: number;
     nameEnd: number;
-    /** The `[`, `null` without brackets. */
+    /** The opening bracket offset, or `null` for a call without brackets. */
     open: number | null;
-    /** The `]`, `null` without brackets or when unclosed. */
+    /** The closing bracket offset, or `null` if absent. */
     close: number | null;
-    /** The `;`s between fields. */
+    /** The offsets of the argument separators. */
     separators: number[];
     fields: IField[];
-    /** Right after it. */
+    /** The exclusive end offset of the call. */
     end: number;
 }
-/** A problem before it gets a severity and a position. */
+/** A diagnostic before the linter applies rule settings and resolves source positions. */
 export interface IFinding {
     rule: Rule;
     message: string;
     start: number;
     end: number;
-    /** ForgeScript won't compile the code. */
+    /** Whether this problem prevents ForgeScript from compiling the code. */
     fatal?: boolean;
 }
+/** The function calls and syntax problems found in a code block. */
 export interface IParsed {
     /** Top-level calls. */
     calls: ICall[];
-    /** Syntax problems. */
+    /** Syntax problems found during parsing. */
     findings: IFinding[];
+    /** The offset after the last top-level call. ForgeScript prints backslashes in the remaining text. */
+    tail: number;
 }
-/** @returns The calls and all calls nested in them, in code order. */
+/** Returns all calls, including nested calls, in source order. */
 export declare function flatten(calls: ICall[]): ICall[];
-/**
- * Reads ForgeScript like the ForgeScript compiler does, but doesn't stop at the first problem.
- * Code that compiles comes out as the same calls and fields.
- */
+/** Parses ForgeScript and collects syntax problems without stopping at the first error. */
 export declare class Parser {
     private readonly code;
     private readonly registry;
     private readonly escaped;
     private index;
+    private tail;
+    private noCountMatchBefore;
     private readonly findings;
-    /** `suggest` is the slow part: a name gets it once. */
+    /** Keep one spelling suggestion per unknown name during parsing. */
     private readonly guesses;
     private constructor();
-    /** @param escaped How an escaped `]` is written where the code lives, for example `\\]` in a JavaScript string. */
+    /**
+     * Parses a code block using the supplied function registry.
+     * @param escaped The escape sequence to suggest for a literal closing bracket.
+     * @returns The top-level calls and syntax problems.
+     */
     static parse(code: string, registry: FunctionRegistry, escaped?: string): IParsed;
     private top;
-    /** At a `$`: reads the call, or reports an unknown name and steps over the `$`. */
+    /** Parses a function call or advances past an unrecognized dollar sign. */
     private call;
-    /** Reads a field up to its `;` or `]` and stops there. */
+    /** Reads an argument up to its separator or closing bracket. */
     private field;
-    /** ForgeScript won't compile fields past the last argument. */
+    /** Reports incomplete or incorrectly ordered modifiers. */
+    private misordered;
+    /** ForgeScript ends the separator at the first ] followed by a registered name on the same line. */
+    private countEnd;
+    /** Flags excess fields before ForgeScript attempts to compile them. */
     private tooMany;
-    /** @param read The function ForgeScript reads instead, glued to the rest. It needs brackets: it won't compile. */
+    /** Distinguishes partial matches such as `$pingms` from invalid calls that require brackets. */
+    private glued;
+    /**
+     * Reports an unknown name with a spelling suggestion or extension hint.
+     * @param read A registered prefix that would require brackets.
+     * @param fatal Whether the call prevents compilation.
+     */
     private unknown;
     private find;
 }

@@ -6,20 +6,20 @@ const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 const node_test_1 = require("node:test");
 const __1 = require("../..");
-/** The repository. Tests use its ForgeScript. */
+/** The repository root containing the ForgeScript installation used by tests. */
 exports.ROOT = (0, node_path_1.join)(__dirname, "..", "..", "..");
 exports.EXAMPLE = (0, node_path_1.join)(exports.ROOT, "example");
 /** ForgeScript's functions plus a custom `$greet[name]`. */
 exports.registry = new __1.FunctionRegistry(new __1.Project({}, exports.ROOT).functions.functions);
-exports.registry.add((0, __1.fromCustom)({ name: "greet", params: ["name"], code: "" }, "test"));
+exports.registry.add((0, __1.fromCustom)({ name: "greet", params: ["name"] }, "test"));
 const lint = (code, rules) => new __1.Linter(exports.registry, rules).lint(code);
 exports.lint = lint;
-/** @returns The broken rules, in code order. */
+/** @returns Rule identifiers in source order. */
 const rulesIn = (code, rules) => (0, exports.lint)(code, rules).map((problem) => problem.rule);
 exports.rulesIn = rulesIn;
 const format = (code, indent) => new __1.Formatter(exports.registry, indent).format(code);
 exports.format = format;
-/** Temporary folders, removed after the file. */
+/** Temporary test directories removed after the suite finishes. */
 const made = [];
 (0, node_test_1.after)(() => {
     for (const dir of made)
@@ -27,7 +27,7 @@ const made = [];
 });
 /**
  * @param files Maps a path to its content.
- * @returns A temporary folder with them, inside the repository for its ForgeScript to be found.
+ * @returns A temporary project inside the repository so it can resolve ForgeScript.
  */
 function folder(files) {
     const parent = (0, node_path_1.join)(exports.ROOT, ".test-tmp");

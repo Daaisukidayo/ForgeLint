@@ -1,3 +1,4 @@
+export * from "./ForgeLint";
 export * from "./FunctionRegistry";
 export * from "./Parser";
 export * from "./Linter";

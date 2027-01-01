@@ -1,38 +1,43 @@
-import { FunctionRegistry } from "./FunctionRegistry";
-/** Replaces `start`..`end` with `text`. */
+import type { FunctionRegistry } from "./FunctionRegistry";
+import { type IParsed } from "./Parser";
+/** A replacement for the half-open range from `start` to `end`. */
 export interface IEdit {
     start: number;
     end: number;
     text: string;
 }
-/** How the code sits in its file. */
+/** Options for formatting a ForgeScript block embedded in a source file. */
 export interface IFormatOptions {
-    /** Whether a real line break is here. Defaults to every `\n`. An escaped `\n` in a JavaScript string isn't one. */
+    /** Identifies physical line breaks so escaped newlines remain unchanged. */
     isLineBreak?: (index: number) => boolean;
     /**
-     * The indentation of the line the code starts on, for example the `code:` line.
+     * The indentation of the line containing the opening delimiter.
      * @default ""
      */
     indent?: string;
     /**
-     * Top-level lines go one level deeper than `indent`, and the closing line lines up with it.
+     * Indent top-level lines relative to the property and align the closing delimiter with it.
      * @default false
      */
     alignToKey?: boolean;
 }
-/** @param edits They mustn't overlap. */
-export declare function applyEdits(text: string, edits: IEdit[]): string;
 /**
- * Formats ForgeScript without changing what it does: names get their declared case,
- * and lines starting with a function, `;` or `]` get indented by nesting. Text lines stay as written.
+ * Applies non-overlapping edits to the original text.
+ * @returns The updated text.
  */
+export declare function applyEdits(text: string, edits: IEdit[]): string;
+/** Corrects function name casing and indentation while preserving literal output. */
 export declare class Formatter {
     readonly registry: FunctionRegistry;
     private readonly indent?;
-    /** @param indent Spaces per level, or `"tab"`. Defaults to whatever the code uses, otherwise 4. */
+    /** @param indent Spaces per level or `"tab"`. Defaults to the detected indentation or four spaces. */
     constructor(registry: FunctionRegistry, indent?: number | "tab" | undefined);
+    /** Returns the formatted ForgeScript code. */
     format(code: string, options?: IFormatOptions): string;
-    /** @returns The edits, in code order. */
-    edits(code: string, options?: IFormatOptions): IEdit[];
+    /**
+     * Computes formatting changes in source order.
+     * @param parsed An optional parse result created with the same registry.
+     */
+    edits(code: string, options?: IFormatOptions, { calls, findings }?: IParsed): IEdit[];
 }
 //# sourceMappingURL=Formatter.d.ts.map

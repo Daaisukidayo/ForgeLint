@@ -1,25 +1,31 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
-import { loadedFunctions } from "../../functions/loaded"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
+import { loadedFunctions } from "../../functions/loadedFunctions"
 import { Formatter } from "../../structures/Formatter"
 
 export default new NativeFunction({
     name: "$formatCode",
     version: "1.0.0",
-    description: "Returns the formatted code, with function names in their declared case and nested lines indented",
+    description: "Returns the formatted ForgeScript code",
     unwrap: true,
     brackets: true,
     args: [
-        Arg.requiredString("code", "The code to format"),
-        Arg.optionalNumber("indent", "Spaces per indent level. Defaults to the indent the code uses, otherwise 4"),
+        {
+            name: "code",
+            description: "The ForgeScript code to format",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+        {
+            name: "indent",
+            description: "The number of spaces per indentation level, detected from the code if omitted",
+            rest: false,
+            type: ArgType.Number,
+            check: (indent: number) => Number.isInteger(indent) && indent > 0,
+        },
     ],
     output: ArgType.String,
     execute(ctx, [code, indent]) {
-        // left out = null or undefined
-        const spaces = indent ?? undefined
-        if (spaces !== undefined && (!Number.isInteger(spaces) || spaces < 1)) {
-            return this.customError("The indent must be a positive whole number")
-        }
-
-        return this.success(new Formatter(loadedFunctions(), spaces).format(code))
+        return this.success(new Formatter(loadedFunctions(), indent ?? undefined).format(code))
     },
 })

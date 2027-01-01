@@ -1,4 +1,4 @@
-// wrong argument counts & values
+// Invalid argument counts and literal values
 module.exports = {
     name: "profile",
     type: "messageCreate",

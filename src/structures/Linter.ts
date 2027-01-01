@@ -1,9 +1,19 @@
-import { HOLE } from "../functions/embedded"
-import { closest, lineStarts, locate, plural, signature } from "../functions/text"
-import { IFunctionArg, IFunctionInfo, IProblem, Rule, RuleSettings, Severity } from "../types"
-import { FunctionRegistry } from "./FunctionRegistry"
-import { ICall, IField, IFinding, Parser, flatten } from "./Parser"
+import { validateRules } from "../functions/validateRules"
+import { getArg, invalidLiteral, minimumArgs } from "../rules/arguments"
+import { RAW_OUTPUT, isInert, isBuiltIn } from "../rules/calls"
+import { conditionProblems } from "../rules/conditions"
+import { directivesIn, silenced } from "../rules/directives"
+import { afterStop, misplacedElses, misplacedStatements } from "../rules/statements"
+import { Values } from "../rules/values"
+import { variableProblems } from "../rules/variables"
+import { type IProblem, Rule, type RuleSettings, Severity } from "../types"
+import { closest, lineStarts, locate, plural, signature } from "../utils/text"
+import type { FunctionRegistry } from "./FunctionRegistry"
+import { type ICall, type IFinding, type IParsed, Parser, flatten } from "./Parser"
 
+export { validateRules }
+
+/** The default severity for each linting rule. */
 export const DefaultSeverities: Record<Rule, Severity> = {
     [Rule.unknownFunction]: Severity.error,
     [Rule.unknownEvent]: Severity.error,
@@ -15,232 +25,95 @@ export const DefaultSeverities: Record<Rule, Severity> = {
     [Rule.unclosedBracket]: Severity.error,
     [Rule.unescapedBracket]: Severity.error,
     [Rule.strayBracket]: Severity.warning,
+    [Rule.modifierOrder]: Severity.error,
     [Rule.invalidArgument]: Severity.error,
+    [Rule.invalidCondition]: Severity.error,
+    [Rule.textCondition]: Severity.warning,
+    [Rule.conditionSpaces]: Severity.warning,
+    [Rule.misplacedElse]: Severity.error,
+    [Rule.unreachableCode]: Severity.warning,
+    [Rule.misplacedStatement]: Severity.error,
+    [Rule.ignoredModifier]: Severity.warning,
     [Rule.unusedVariable]: Severity.warning,
+    [Rule.undefinedVariable]: Severity.warning,
     [Rule.deprecated]: Severity.warning,
+    [Rule.invalidDirective]: Severity.warning,
     [Rule.functionCase]: Severity.info,
 }
 
-/** A `$c[forgelint-...]` directive. */
-interface IDirective {
-    kind: "disable" | "enable" | "disable-line" | "disable-next-line"
-    /** `null` means every rule. */
-    rules: string[] | null
-    /** Right after the `$c[...]`. */
-    at: number
-    /** The line of its `]`. */
-    line: number
-}
-
-const DIRECTIVE = /^forgelint-(disable-next-line|disable-line|disable|enable)(?:\s+([\s\S]*))?$/
-
-/** The most enum values listed in a message. */
-const SHOWN_VALUES = 8
-
-/** Types ForgeScript makes something out of empty text. Any other required argument errors when empty. */
-const EMPTY_OK = new Set(["String", "Unknown", "Number", "BigInt", "Time"])
-
-/** @throws On an unknown rule or setting. */
-export function validateRules(rules: RuleSettings = {}) {
-    const names = Object.values(Rule) as string[]
-    const settings = [...Object.values(Severity), "off"] as string[]
-
-    for (const [rule, setting] of Object.entries(rules ?? {})) {
-        if (!names.includes(rule)) throw new Error(`${rule} is not a rule. The rules are: ${names.join(", ")}.`)
-        if (!settings.includes(setting as string)) {
-            throw new Error(`Rule ${rule} can't be ${JSON.stringify(setting)}, only ${settings.join(", ")}.`)
-        }
-    }
-}
-
-/** @returns The fields needed, up to the last required argument. */
-const minimumArgs = (fn: IFunctionInfo) => fn.args.map((arg) => arg.required).lastIndexOf(true) + 1
-
-/** @returns The argument a field fills. A rest argument takes all fields from its own on. */
-function argAt(fn: IFunctionInfo, index: number): IFunctionArg | undefined {
-    const rest = fn.args.findIndex((arg) => arg.rest)
-    return fn.args[rest !== -1 && index >= rest ? rest : index]
-}
-
-/**
- * Only types ForgeScript checks the same way at runtime.
- * @returns Why plain text can't be the argument, to go after `Argument "x" of $fn`. Nothing if it can or isn't plain.
- */
-function invalidLiteral(arg: IFunctionArg, field: IField) {
-    const value = field.literal
-    // FS just leaves out an empty optional arg. A `${...}` could be anything
-    if (arg.condition || value === null || (!arg.required && !value) || value.includes(HOLE)) return
-
-    const shown = JSON.stringify(value)
-    if (!value && !EMPTY_OK.has(arg.type)) return "is required but empty"
-
-    switch (arg.type) {
-        case "Number":
-            return isNaN(Number(value)) ? `must be a number, not ${shown}` : undefined
-
-        case "Boolean":
-            return value === "true" || value === "false" ? undefined : `must be true or false, not ${shown}`
-
-        case "Enum": {
-            if (!arg.enum || arg.enum.includes(value)) return
-
-            const names = arg.enum.filter((name) => isNaN(Number(name)))
-            const more = names.length > SHOWN_VALUES ? ", ..." : ""
-            return `must be one of ${names.slice(0, SHOWN_VALUES).join(", ")}${more}, not ${shown}`
-        }
-    }
-}
-
-const isComment = (call: ICall) => call.spelling.toLowerCase() === "$c"
-
-/** Functions that read a variable. `$letSum` and the like add to what's there. */
-const READS = new Set(["$get", "$has", "$letSum", "$letSub", "$letMulti", "$letDivide"])
-
-/** Functions that run code that isn't in the text, with the same variables. */
-const OPAQUE = new Set(["$eval", "$djsEval", "$callFunction", "$callLocalFunction"])
-
-/** @returns The calls that run, nested ones too. The ones in a `$c` don't. */
-const running = (calls: ICall[]): ICall[] =>
-    calls.flatMap((call) => (isComment(call) ? [] : [call, ...running(call.fields.flatMap((field) => field.calls))]))
-
-/**
- * Skips code calling an `opaque` or `OPAQUE` function: it may read the variables without a `$get` in the text.
- * @returns A finding per variable `$let` sets and nothing reads, at its first `$let`.
- */
-function unusedVariables(calls: ICall[]): IFinding[] {
-    const live = running(calls)
-    if (live.some((call) => call.fn.opaque || OPAQUE.has(call.fn.name))) return []
-
-    const set = new Map<string, IField>()
-    const read = new Set<string>()
-
-    for (const call of live) {
-        const reads = READS.has(call.fn.name)
-        if (!reads && call.fn.name !== "$let") continue
-
-        // `null` = built in code, `HOLE` = a `${...}`: could be any name
-        const name = call.fields[0]?.literal
-        if (name == null || name.includes(HOLE)) {
-            if (reads) return []
-            continue
-        }
-
-        if (reads) read.add(name)
-        else if (name && !set.has(name)) set.set(name, call.fields[0])
-    }
-
-    return [...set]
-        .filter(([name]) => !read.has(name))
-        .map(([name, field]) => {
-            const other = [...read].find((key) => key.toLowerCase() === name.toLowerCase())
-            return {
-                rule: Rule.unusedVariable,
-                start: field.start,
-                end: field.end,
-                message: `Variable ${name} is set but never read${other ? `: ${other} is another one, names are case-sensitive` : ""}`,
-            }
-        })
-}
-
-function directivesIn(calls: ICall[], starts: number[]) {
-    const directives: IDirective[] = []
-
-    for (const call of calls) {
-        if (!isComment(call) || call.fields.some((field) => field.literal === null)) continue
-
-        const match = DIRECTIVE.exec(
-            call.fields
-                .map((field) => field.literal)
-                .join(";")
-                .trim()
-        )
-        if (!match) continue
-
-        const rules = match[2]?.split(/[\s,;]+/).filter(Boolean)
-        directives.push({
-            kind: match[1] as IDirective["kind"],
-            rules: rules?.length ? rules : null,
-            at: call.end,
-            line: locate(starts, call.end - 1).line,
-        })
-    }
-
-    return directives
-}
-
-/** @param directives In code order. */
-function silenced(rule: Rule, start: number, line: number, directives: IDirective[]) {
-    let off = false
-
-    for (const directive of directives) {
-        if (directive.rules && !directive.rules.includes(rule)) continue
-
-        if (directive.kind === "disable-next-line" && line === directive.line + 1) return true
-        if (directive.kind === "disable-line" && line === directive.line) return true
-
-        if (directive.at <= start) {
-            if (directive.kind === "disable") off = true
-            else if (directive.kind === "enable") off = false
-        }
-    }
-
-    return off
-}
-
-/** Finds problems in ForgeScript code. */
+/** Checks ForgeScript code and command events against the configured rules. */
 export class Linter {
     /**
-     * @param events What a command's `type` can be. Without them, it isn't checked.
-     * @throws On an unknown rule or setting.
+     * Creates a linter for the supplied function registry.
+     * @param events Valid command events. Omit this set to skip event validation.
+     * @param version Installed ForgeScript version. Defaults to the latest supported behavior.
+     * @throws If a rule name or severity is invalid.
      */
     public constructor(
         public readonly registry: FunctionRegistry,
         private readonly rules: RuleSettings = {},
-        private readonly events?: ReadonlySet<string>
+        private readonly events?: ReadonlySet<string>,
+        private readonly version?: string
     ) {
         validateRules(rules)
     }
 
     /**
-     * @param events What the command's manager listens to. Defaults to the ones it got. None means unchecked.
-     * @returns The problem with a command's `type`, without a position. `null` if it's an event or the rule is off.
+     * Checks a command event against its manager's registered events.
+     * @param code Command body containing any inline directives.
+     * @returns An unpositioned problem or `null` when the event requires no diagnostic.
      */
-    public lintEvent(type: string, events = this.events): Pick<IProblem, "rule" | "severity" | "message"> | null {
+    public lintEvent(
+        type: string,
+        events = this.events,
+        code = ""
+    ): Pick<IProblem, "rule" | "severity" | "message"> | null {
         const severity = this.severityOf(Rule.unknownEvent)
-        if (!severity || !events?.size || events.has(type)) return null
+        if (!severity || !events?.size || events.has(type) || this.disables(code, Rule.unknownEvent)) return null
 
         const guess = closest(type, events)
-        const hint = guess ? `Did you mean ${guess}?` : "Is the extension that adds it installed?"
+        const hint = guess ? `did you mean ${guess}?` : "is the extension that adds it installed?"
         return {
             rule: Rule.unknownEvent,
             severity,
-            message: `Unknown event ${type}. ${hint}`,
+            message: `Unknown event with name ${type} (${hint})`,
         }
     }
 
     /**
-     * @param escaped How an escaped `]` is written where the code lives. Defaults to `\]`, as ForgeScript reads it.
-     * @returns The problems, in code order.
+     * Checks a ForgeScript code block.
+     * @param escaped Escape sequence to suggest for literal closing brackets.
+     * @param custom Whether the block is a custom function body.
+     * @param parsed Optional parse result from the same registry.
+     * @returns Problems in source order.
      */
-    public lint(code: string, escaped?: string): IProblem[] {
-        const { calls, findings } = Parser.parse(code, this.registry, escaped)
-
+    public lint(
+        code: string,
+        escaped?: string,
+        custom = false,
+        parsed: IParsed = Parser.parse(code, this.registry, escaped)
+    ): IProblem[] {
+        const { calls } = parsed
         const all = flatten(calls)
-        for (const call of all) findings.push(...this.check(code, call))
-        findings.push(...unusedVariables(calls))
-
         const starts = lineStarts(code)
-        const directives = directivesIn(all, starts)
-        const comments = all.filter((call) => isComment(call) && call.open !== null)
+        const { directives, findings: invalid } = directivesIn(code, all, starts)
+        const findings = [...parsed.findings, ...invalid]
+        const values = new Values(code, calls, this.registry, custom, this.version)
+        for (const call of all) findings.push(...this.check(code, call, values))
+        findings.push(...misplacedElses(calls), ...afterStop(code, calls, code.length))
+        findings.push(...misplacedStatements(calls, { loop: false, return: custom }, this.version))
+        findings.push(...variableProblems(calls, this.registry, custom))
+
+        const inert = all.filter((call) => isInert(call) && call.open !== null)
         const problems: IProblem[] = []
 
         for (const { rule, message, start, end, fatal } of findings) {
             const severity = this.severityOf(rule)
             if (!severity) continue
 
-            // `$c` never runs: in it only stuff that breaks compiling counts, or a `]` leaking text out
-            const commented = comments.some((call) => start > call.open! && start < (call.close ?? call.end))
-            if (commented && !fatal && rule !== Rule.unescapedBracket) continue
+            // In inert code, retain compilation errors and brackets that prematurely end the enclosing call
+            const skipped = inert.some((call) => start > call.open! && start < (call.close ?? call.end))
+            if (skipped && !fatal && rule !== Rule.unescapedBracket) continue
 
             const { line, column } = locate(starts, start)
             if (!silenced(rule, start, line, directives))
@@ -250,15 +123,22 @@ export class Linter {
         return problems.sort((a, b) => a.start - b.start || a.end - b.end)
     }
 
-    /** @returns `null` means off. */
+    /** A directive active at the end of the block also applies to the command event. */
+    private disables(code: string, rule: Rule) {
+        const { calls } = Parser.parse(code, this.registry)
+        // Line-specific directives apply only to the command body
+        return silenced(rule, code.length, 0, directivesIn(code, flatten(calls), lineStarts(code)).directives)
+    }
+
+    /** Returns the configured or default severity, or `null` for disabled rules. */
     private severityOf(rule: Rule): Severity | null {
         const setting = this.rules[rule]
         if (setting === "off") return null
         return (setting as Severity | undefined) ?? DefaultSeverities[rule]
     }
 
-    /** @returns What's wrong with a call, syntax aside. */
-    private check(code: string, call: ICall): IFinding[] {
+    /** Applies the semantic checks for a single call. */
+    private check(code: string, call: ICall, values: Values): IFinding[] {
         const { fn, spelling } = call
         const found: IFinding[] = []
 
@@ -272,35 +152,59 @@ export class Linter {
             })
         }
 
+        // These functions ignore $! and $@[...], but $# still suppresses their errors
+        if (isBuiltIn(call) && RAW_OUTPUT.has(fn.name) && (call.negated || call.count)) {
+            const modifiers = (call.negated ? "!" : "") + (call.count ?? "")
+            found.push({
+                rule: Rule.ignoredModifier,
+                start: call.start,
+                end: call.nameStart,
+                message: `$${modifiers} has no effect on ${spelling} (the function returns the original output)`,
+            })
+        } else if (call.negated && call.count) {
+            // Output suppression runs before the count modifier
+            const at = call.start + 2 + (call.silent ? 1 : 0)
+            found.push({
+                rule: Rule.ignoredModifier,
+                start: at,
+                end: at + call.count.length,
+                message: `$${call.count} has no effect because $! suppresses the output before counting`,
+            })
+        }
+
         if (fn.deprecated) {
             found.push({
                 rule: Rule.deprecated,
                 start: call.start,
                 end: call.nameEnd,
-                message: `${spelling} is deprecated`,
+                message: `Function ${spelling} is deprecated`,
             })
         }
 
-        // unclosed = already reported & its fields are a guess
+        // The parser already reported incomplete calls
         if (call.close === null || fn.loose) return found
 
-        // a `${...}` could hold `;`s, making more args
-        const holes = call.fields.some((field) => code.slice(field.start, field.end).includes(HOLE))
+        // ForgeScript evaluates conditions independently of argument unwrapping
+        call.fields.forEach((field, i) => {
+            const arg = getArg(fn, i)
+            if (arg?.condition) found.push(...conditionProblems(code, field, arg.required, values, this.version))
+        })
+
         const needed = minimumArgs(fn)
-        if (call.fields.length < needed && !holes) {
+        if (call.fields.length < needed) {
             found.push({
                 rule: Rule.tooFewArguments,
                 start: call.start,
                 end: call.end,
-                message: `${spelling} needs at least ${plural(needed, "argument")}, got ${call.fields.length}. Usage: ${signature(fn, spelling)}`,
+                message: `Function ${spelling} needs at least ${plural(needed, "argument")}, got ${call.fields.length} (usage: ${signature(fn, spelling)})`,
             })
         }
 
-        // w/o unwrap, the fn reads its fields itself
+        // Functions without automatic unwrapping resolve their own arguments
         if (!fn.unwrap) return found
 
         call.fields.forEach((field, i) => {
-            const arg = argAt(fn, i)
+            const arg = getArg(fn, i)
             const why = arg && invalidLiteral(arg, field)
             if (why) {
                 found.push({

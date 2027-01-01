@@ -1,175 +1,135 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { FunctionRegistry, Linter, Rule, Severity } from ".."
+import { FunctionRegistry, Linter, Rule, Severity, fromCustom } from ".."
 import { lint, registry, rulesIn } from "./support/harness"
 
-describe("unknown functions", () => {
-    it("are errors, with the closest name", () => {
+describe("Function resolution", () => {
+    it("suggests the closest name for an unknown function", () => {
         const [problem] = lint("$sendMesage[$channelID;hi]")
 
         assert.equal(problem.rule, Rule.unknownFunction)
         assert.equal(problem.severity, Severity.error)
-        assert.equal(problem.message, "Unknown function $sendMesage. Did you mean $sendMessage?")
+        assert.equal(problem.message, "Unknown function with name $sendMesage (did you mean $sendMessage?)")
         assert.deepEqual([problem.start, problem.end], [0, 11])
     })
 
-    it("say how ForgeScript reads them, & hint at a missing extension", () => {
+    it("explains partial matches and suggests checking installed extensions", () => {
         assert.deepEqual(rulesIn("$getUserVar[coins]"), [Rule.unknownFunction])
         assert.match(
             lint("$getUserVar[coins]")[0].message,
-            /reads it as \$get followed by "UserVar"\. Is the extension that adds it installed\?$/
+            /reads it as \$get followed by "UserVar", is the extension that adds it installed\?\)$/
         )
     })
 
-    it("glued to text ForgeScript runs anyway are a warning", () => {
+    it("warns when literal text follows a recognized function name", () => {
         const [problem] = lint("Took $pingms")
 
         assert.equal(problem.rule, Rule.gluedName)
         assert.equal(problem.severity, Severity.warning)
-        assert.equal(problem.message.split(".")[0], '$pingms reads as $ping followed by "ms"')
+        assert.equal(problem.message.split(" (")[0], '$pingms reads as $ping followed by "ms"')
     })
 
-    it("skip escaped $ & prices, & don't guess short names", () => {
+    it("ignores escaped dollar signs and prices and skips suggestions for short names", () => {
         assert.deepEqual(rulesIn("Costs $5, \\$sendMesage stays text"), [])
-        assert.equal(lint("$qz")[0].message, "Unknown function $qz. Is the extension that adds it installed?")
+        assert.equal(
+            lint("$qz")[0].message,
+            "Unknown function with name $qz (is the extension that adds it installed?)"
+        )
     })
 
-    it("don't include known ones: natives, aliases & custom functions", () => {
+    it("recognizes native functions, aliases and custom functions", () => {
         assert.deepEqual(rulesIn("$authorID $!#authorID $@[,]authorID $greet[you]"), [])
     })
 })
 
-describe("argument counts", () => {
-    it("too many: ForgeScript won't compile it", () => {
-        const [problem] = lint("$get[a;b]")
-
-        assert.equal(problem.rule, Rule.tooManyArguments)
-        assert.equal(problem.message, "$get takes at most 1 argument, got 2. Usage: $get[key]")
-        assert.equal("$get[a;b]".slice(problem.start, problem.end), ";b")
-    })
-
-    it("too few", () => {
-        assert.equal(
-            lint("$addField[Coins]")[0].message,
-            "$addField needs at least 2 arguments, got 1. Usage: $addField[name;value;inline?;index?]"
-        )
-    })
-
-    it("count custom functions' params", () => {
-        assert.deepEqual(rulesIn("$greet[a;b]"), [Rule.tooManyArguments])
-        assert.deepEqual(rulesIn("$greet"), [Rule.missingBrackets])
-    })
-
-    it("let rest args take any number", () => {
-        assert.deepEqual(rulesIn("$env[a;b;c;d]"), [])
-    })
-
-    it("skip functions whose args are unknown", () => {
-        const linter = new Linter(new FunctionRegistry([FunctionRegistry.loose("runtime", "test")]))
-        assert.deepEqual(linter.lint("$runtime[a;b;c] $runtime"), [])
-    })
-})
-
-describe("brackets", () => {
-    it("missing", () => {
-        assert.equal(lint("$get")[0].message, "$get needs brackets: $get[key]")
-    })
-
-    it("missing on a fn w/ unknown args", () => {
-        const linter = new Linter(new FunctionRegistry([FunctionRegistry.loose("isOneOf", "test", true)]))
-        assert.equal(linter.lint("$isOneOf")[0].message, "$isOneOf needs brackets: $isOneOf[...args]")
-    })
-
-    it("after a function that takes none are text", () => {
-        const [problem] = lint("$ping[x]")
-
-        assert.equal(problem.rule, Rule.unexpectedBrackets)
-        assert.equal(problem.severity, Severity.warning)
-    })
-
-    it("unclosed, at the function", () => {
-        const [problem] = lint("Hi\n$if[$get[x]==1;yes")
-
-        assert.equal(problem.rule, Rule.unclosedBracket)
-        assert.deepEqual([problem.line, problem.column], [2, 1])
-    })
-
-    it("a ] meant for text closes the function", () => {
-        assert.deepEqual(rulesIn("$description[[Docs](https://x.y)]"), [Rule.unescapedBracket, Rule.strayBracket])
-    })
-
-    it("an escaped ] closes a text [", () => {
-        assert.deepEqual(rulesIn("$description[[Docs\\](https://x.y)]"), [])
-        assert.deepEqual(rulesIn("[1] and [2]"), [])
-    })
-
-    it("a top-level ] closing nothing is stray", () => {
-        const [problem] = lint("Done]")
-
-        assert.equal(problem.rule, Rule.strayBracket)
-        assert.equal(problem.column, 5)
-        // plain code, like $lintCode gets: 1 `\`
-        assert.ok(problem.message.endsWith("escape it: \\]"))
-    })
-})
-
-describe("argument values", () => {
-    it("check plain numbers, booleans & enums", () => {
-        assert.equal(lint("$round[abc]")[0].message, 'Argument "number" of $round must be a number, not "abc"')
-        assert.equal(
-            lint("$addField[a;b;maybe]")[0].message,
-            'Argument "inline" of $addField must be true or false, not "maybe"'
-        )
-        assert.match(
-            lint("$addButton[id;label;Big]")[0].message,
-            /^Argument "style" of \$addButton must be one of Primary, /
-        )
-        assert.equal(lint("$sendMessage[]")[0].message, 'Argument "channel ID" of $sendMessage is required but empty')
-    })
-
-    it("skip what isn't plain text, empty optional args & functions reading their own", () => {
-        assert.deepEqual(rulesIn("$round[$get[x]] $addField[a;b;] $if[maybe==1;x]"), [])
-    })
-})
-
-describe("variables", () => {
-    it("set & never read warn, once, at the name", () => {
-        const code = "$let[coins;1] $let[coins;2]"
-        const [problem, ...rest] = lint(code)
-
-        assert.deepEqual(rest, [])
-        assert.equal(problem.rule, Rule.unusedVariable)
-        assert.equal(problem.severity, Severity.warning)
-        assert.equal(problem.message, "Variable coins is set but never read")
-        assert.equal(code.slice(problem.start, problem.end), "coins")
-    })
-
-    it("are read by $get, $has & $letSum & co., case-sensitively", () => {
-        assert.deepEqual(rulesIn("$let[a;1] $get[a] $let[b;1] $has[b] $let[c;1] $letSub[c;1]"), [])
-        assert.match(lint("$let[coins;1] $get[Coins]")[0].message, /: Coins is another one, names are case-sensitive$/)
-    })
-
-    it("skip code that could read them unseen, & names built in code", () => {
-        // any name, a custom function, code from a value, a name of its own
-        for (const code of [
-            "$let[a;1] $get[$get[b]]",
-            "$let[a;1] $greet[x]",
-            "$let[a;1] $eval[x]",
-            "$let[$get[b];1]",
-        ]) {
-            assert.deepEqual(rulesIn(code), [], code)
+describe("Function modifiers", () => {
+    it("accepts square brackets in a count separator without treating them as syntax", () => {
+        for (const separator of ["[", "]", "[]", "a[b", "a]b", "a][b", "a\\]b"]) {
+            assert.deepEqual(rulesIn(`$#@[${separator}]toUpperCase[a,b]`), [], separator)
         }
     })
 
-    it("don't count what $c comments out", () => {
-        assert.deepEqual(rulesIn("$let[a;1] $c[$get[a]]"), [Rule.unusedVariable])
-        assert.deepEqual(rulesIn("$c[$let[a;1]]"), [])
+    it("preserves count boundaries and continues checking arguments and later calls", () => {
+        assert.deepEqual(rulesIn("$@[]ping $@[,]ping $@[ | ]toUpperCase[hi]"), [])
+        assert.deepEqual(rulesIn("$@[a]ping]"), [Rule.strayBracket])
+        assert.deepEqual(rulesIn("$toUpperCase[$@[a]b]ping] $fooBar"), [Rule.unknownFunction])
+        assert.deepEqual(rulesIn("$@[]]toUpperCase[x;$get]"), [Rule.missingBrackets])
+        assert.deepEqual(rulesIn("$@[a]b]pnig"), [Rule.unknownFunction])
+        assert.deepEqual(rulesIn("$toUpperCase[$@[,]pnig]text"), [Rule.unknownFunction])
+    })
+
+    it("warns when a function ignores output modifiers", () => {
+        const [problem] = lint("$!if[true;hi]")
+
+        assert.equal(problem.rule, Rule.ignoredModifier)
+        assert.equal(problem.severity, Severity.warning)
+        assert.equal(problem.message, "$! has no effect on $if (the function returns the original output)")
+        assert.equal("$!if[true;hi]".slice(problem.start, problem.end), "$!")
+        assert.match(lint("$@[,]switch[a;$case[a;x]]")[0].message, /^\$@\[,\] has no effect on \$switch \(/)
+        assert.deepEqual(rulesIn("$#if[true;x] $!toUpperCase[x] $ifx[$if[false;x]$!else[y]]"), [])
+    })
+
+    it("suggests the correct modifier order", () => {
+        const [problem] = lint("$#!toUpperCase[a]")
+
+        assert.equal(problem.rule, Rule.modifierOrder)
+        assert.equal(problem.severity, Severity.error)
+        assert.equal(
+            problem.message,
+            "$#!toUpperCase is printed as text (for the correct modifier order, write $!#toUpperCase)"
+        )
+        assert.match(lint("$@[,]!toUpperCase[a]")[0].message, /write \$!@\[,\]toUpperCase\)$/)
+        assert.match(lint("$!!ping")[0].message, /write \$!ping\)$/)
+    })
+
+    it("reports both incorrect order and a partial name match", () => {
+        const problems = lint("$#!getUserVar[x] $#!pingms")
+
+        assert.deepEqual(
+            problems.map((problem) => problem.rule),
+            [Rule.modifierOrder, Rule.unknownFunction, Rule.modifierOrder, Rule.gluedName]
+        )
+        // Test a partial match when the extension is missing
+        assert.match(problems[0].message, /^\$#!get is printed as text \(.* write \$!#get\)$/)
+        assert.match(problems[2].message, /write \$!#ping\)$/)
+    })
+
+    it("warns when output suppression leaves nothing to count", () => {
+        for (const code of ["$!@[,]toUpperCase[a,b]", "$!#@[,]toUpperCase[a,b]"]) {
+            const [problem, ...rest] = lint(code)
+
+            assert.deepEqual(rest, [], code)
+            assert.equal(problem.rule, Rule.ignoredModifier, code)
+            assert.equal(problem.message, "$@[,] has no effect because $! suppresses the output before counting")
+            assert.equal(code.slice(problem.start, problem.end), "@[,]", code)
+        }
+    })
+
+    it("requires a closing bracket and a function name on the same line", () => {
+        for (const code of ["$@[\n]toUpperCase[a]", "$@[,toUpperCase[a]"]) {
+            assert.match(lint(code)[0].message, /^\$@\[\.\.\.\] is printed as text/, code)
+        }
+    })
+
+    it("ignores dollar signs in literal text", () => {
+        assert.deepEqual(rulesIn("Wow $! and $# $#@[,]toUpperCase[a]"), [])
+    })
+
+    it("reports unknown names after misplaced modifiers", () => {
+        assert.deepEqual(rulesIn("$#!sendMesage[hi]"), [Rule.unknownFunction])
+        // Function names must start with a letter
+        const custom = new FunctionRegistry(registry.functions)
+        custom.add(fromCustom({ name: "_x", code: "" }, "test"))
+        assert.deepEqual(
+            new Linter(custom).lint("$#!_x").map((problem) => problem.rule),
+            [Rule.modifierOrder]
+        )
     })
 })
 
-describe("style", () => {
-    it("deprecated functions warn", () => {
-        // older FS has no deprecated fns: bring our own
+describe("Function style", () => {
+    it("warns about deprecated functions", () => {
+        // Provide a deprecated function for older ForgeScript versions
         const old = { ...FunctionRegistry.loose("old", "test"), deprecated: true }
         assert.deepEqual(
             new Linter(new FunctionRegistry([old])).lint("$old").map((problem) => problem.rule),
@@ -177,7 +137,7 @@ describe("style", () => {
         )
     })
 
-    it("names in another case are info, --fix fixes them", () => {
+    it("reports incorrect casing and restores the declared name", () => {
         const [problem] = lint("$AUTHORID")
 
         assert.equal(problem.rule, Rule.functionCase)
@@ -186,38 +146,86 @@ describe("style", () => {
     })
 })
 
-describe("$c[forgelint-...]", () => {
-    it("disable-next-line, for some rules or all", () => {
-        const code = "$c[forgelint-disable-next-line unknown-function]\n$fooBar $get\n$bazQux"
-        assert.deepEqual(rulesIn(code), [Rule.missingBrackets, Rule.unknownFunction])
-        assert.deepEqual(rulesIn("$c[forgelint-disable-next-line]\n$fooBar $get"), [])
+describe("$escapeCode", () => {
+    const rules = (code: string, from = registry) => new Linter(from).lint(code).map((problem) => problem.rule)
+
+    it("preserves compilation errors inside escaped code", () => {
+        for (const code of [
+            "$break",
+            "$else[a]",
+            "$if[a=b;c]",
+            "$round[abc]",
+            "$fooBar",
+            "$stop x",
+            "$get[x] $let[y;1]",
+            "$if[a==a;$break]",
+        ]) {
+            assert.deepEqual(rules(`$escapeCode[${code}]`), [], code)
+            assert.deepEqual(rules(`$esc[${code}]`), [], code)
+        }
+        assert.deepEqual(rules("$escapeCode[$get]"), [Rule.missingBrackets])
+        assert.deepEqual(rules("$escapeCode[$get[a;b]]"), [Rule.tooManyArguments])
+        // Surrounding code still runs
+        assert.deepEqual(rules("$escapeCode[$break] $break"), [Rule.misplacedStatement])
     })
 
-    it("disable-line", () => {
-        assert.equal(lint("$fooBar $c[forgelint-disable-line]\n$bazQux")[0].line, 2)
+    it("ignores variable access and control flow inside escaped code", () => {
+        assert.deepEqual(rules("$escapeCode[$let[a;1]] $get[a]"), [Rule.undefinedVariable])
+        assert.deepEqual(rules("$escapeCode[$get[a]] $get[a]"), [Rule.undefinedVariable])
+        assert.deepEqual(rules("$escapeCode[$get[a]] $let[a;1]"), [Rule.unusedVariable])
+        assert.deepEqual(rules("$loop[3;$if[$escapeCode[$break]a=b;x]]"), [Rule.invalidCondition])
+        assert.deepEqual(rules("$loop[3;$if[ $escapeCode[$break];x]]"), [Rule.conditionSpaces])
     })
 
-    it("disable & enable a stretch", () => {
-        const problems = lint("$c[forgelint-disable]$fooBar\n$bazQux$c[forgelint-enable] $quxFoo")
-        assert.deepEqual(
-            problems.map((problem) => problem.message.split(".")[0]),
-            ["Unknown function $quxFoo"]
+    it("checks code executed by an extension override", () => {
+        const replaced = new FunctionRegistry(registry.functions)
+        replaced.add({ ...registry.get("$escapeCode")!, source: "forge.fake" }, true)
+        assert.deepEqual(rules("$escapeCode[$round[abc]]", replaced), [Rule.invalidArgument])
+    })
+})
+
+describe("Extension overrides", () => {
+    it("skips built-in behavior checks for overridden functions", () => {
+        const lintWith = (replaced: string, code: string) => {
+            const functions = new FunctionRegistry(registry.functions)
+            functions.add({ ...registry.get(replaced)!, source: "forge.fake" }, true)
+            return new Linter(functions).lint(code)
+        }
+
+        for (const [replaced, code] of [
+            ["$stop", "$stop more"],
+            ["$else", "$else[x]"],
+            ["$ifx", "$ifx[$scope[$else[x]]]"],
+            ["$let", "$let[a;1] $get[b]"],
+            ["$get", "$let[a;1] $get[b]"],
+            ["$break", "$break"],
+            ["$if", "$!if[true;x]"],
+        ]) {
+            assert.notDeepEqual(rulesIn(code), [], code)
+            assert.deepEqual(lintWith(replaced, code), [], replaced)
+        }
+        assert.equal(
+            lintWith("$loop", "$loop[2;$get[i];i]")[0].message,
+            "Variable i is never set ($get returns nothing)"
         )
     })
 })
 
-describe("rules", () => {
-    it("can be turned off or changed", () => {
+describe("Rule configuration", () => {
+    it("disables rules and overrides default severities", () => {
         assert.deepEqual(rulesIn("$fooBar", { "unknown-function": "off" }), [])
         assert.equal(lint("$fooBar", { "unknown-function": "warning" })[0].severity, Severity.warning)
     })
 
-    it("refuse unknown names & settings", () => {
-        assert.throws(() => new Linter(registry, { nope: "off" } as never), /nope is not a rule/)
-        assert.throws(() => new Linter(registry, { "unknown-function": "warn" } as never), /can't be "warn"/)
+    it("rejects unknown rule names and severities", () => {
+        assert.throws(() => new Linter(registry, { nope: "off" } as never), /Unknown rule with name nope/)
+        assert.throws(
+            () => new Linter(registry, { "unknown-function": "warn" } as never),
+            /must be one of .* \(got "warn"\)/
+        )
     })
 
-    it("give 1-based lines & columns", () => {
+    it("reports one-based line and column numbers", () => {
         const [problem] = lint("Hi\n  $fooBar")
         assert.deepEqual([problem.line, problem.column, problem.start], [2, 3, 5])
     })

@@ -1,6 +1,6 @@
-import { IFunctionInfo } from "../types"
+import type { IFunctionInfo } from "../types"
 
-/** A function in an extension's `metadata/functions.json`, as ForgeScript's `generateMetadata` writes it. Only the parts ForgeLint reads. */
+/** A function entry in a ForgeScript or extension metadata file. */
 export interface IFunctionMetadata {
     name: string
     aliases?: string[]
@@ -8,6 +8,8 @@ export interface IFunctionMetadata {
     unwrap?: boolean
     deprecated?: boolean
     description?: string
+    /** The names of the output types. */
+    output?: string[]
     args?: Array<{
         name: string
         type: string
@@ -18,7 +20,10 @@ export interface IFunctionMetadata {
     }>
 }
 
-/** @param source Who adds it, for example `ForgeScript`. */
+/**
+ * Converts a metadata entry into a function registry entry.
+ * @param source The package or file that provides the function. Use `ForgeScript` for built-in functions.
+ */
 export function fromMetadata(data: IFunctionMetadata, source: string): IFunctionInfo {
     const args = data.args ?? []
 
@@ -34,10 +39,11 @@ export function fromMetadata(data: IFunctionMetadata, source: string): IFunction
             type: arg.type,
             enum: arg.enum,
         })),
-        // FS turns it off w/o args
+        // ForgeScript disables argument unwrapping for functions without arguments
         unwrap: !!data.unwrap && args.length > 0,
         deprecated: !!data.deprecated,
         description: data.description ?? "",
         source,
+        output: data.output,
     }
 }

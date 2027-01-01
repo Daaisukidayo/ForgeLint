@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        forgescript: [1.4.0, 2.0.0, 2.3.0, latest]
+        forgescript: [2.0.0, 2.3.0, latest]
 
     steps:
       - uses: actions/checkout@v4
@@ -53,8 +53,8 @@ jobs:
 
       - run: npm ci
 
-      # built against the ForgeScript in package-lock.json, run against the one in the matrix
-      - run: npx tsc
+      # Compile against the lockfile before testing each supported runtime.
+      - run: npm run compile
 
       - run: npm i @tryforge/forgescript@${{ matrix.forgescript }} --no-save --no-audit --no-fund
 
@@ -74,24 +74,45 @@ jobs:
 
       - run: npm ci
 
-      - run: npx eslint ./src
+      - run: npm run check
 
-      - run: npx prettier --check "./src/**/*"
+      - run: npm run lint
 
-  package:
-    name: package contents
+  generated:
+    name: generated files and package
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-
       - run: npm ci
 
-      - run: npm run build
+      - name: Generate files with the branch that the committed docs link to
+        run: |
+          if grep -qr "ForgeLint/blob/main/src/" docs/classes; then export DOCS_BRANCH=main; fi
+          npm run docgen
 
-      - run: node scripts/checkpack.js
+      - name: Check generated files
+        run: |
+          git diff --exit-code -- src dist docs metadata
+          untracked=$(git ls-files --others --exclude-standard -- src dist docs metadata)
+          if [ -n "$untracked" ]; then
+            echo "$untracked"
+            exit 1
+          fi
+
+      - name: Check package contents
+        run: |
+          npm pack --dry-run --json | node -e '
+            const [{ files }] = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+            const paths = new Set(files.map(file => file.path))
+            for (const entry of ["index.js", "index.d.ts", "core.js", "core.d.ts", "cli.js",
+              "native/lint/lintCode.js", "native/lint/formatCode.js", "native/lint/isCodeValid.js"]) {
+              if (!paths.has("dist/" + entry)) throw new Error("Missing dist/" + entry)
+            }
+            for (const path of paths) {
+              if (/^dist\/(?:__tests__\/|@build\/|docgen\.)/.test(path)) throw new Error("Unexpected " + path)
+            }
+          '

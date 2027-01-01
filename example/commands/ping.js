@@ -1,4 +1,4 @@
-// no problems
+// Valid uses of a custom function, a native function and a known function
 module.exports = {
     name: "ping",
     type: "messageCreate",

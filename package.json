@@ -1,7 +1,7 @@
 {
   "name": "forge.lint",
-  "version": "1.1.0",
-  "description": "Lints and formats ForgeScript code: catches unknown functions, wrong argument counts and unbalanced brackets before your bot runs them.",
+  "version": "1.2.0",
+  "description": "A linter and formatter for ForgeScript that finds errors in your code before your bot logs in.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -28,19 +28,23 @@
   "files": [
     "dist",
     "!dist/__tests__",
-    "!dist/@build"
+    "!dist/@build",
+    "!dist/docgen.*"
   ],
   "scripts": {
+    "check": "tsc --noEmit",
     "build": "rimraf dist && tsc -p tsconfig.build.json",
-    "test": "rimraf dist && tsc && node --test \"dist/__tests__/*.test.js\"",
-    "example": "rimraf dist && tsc && node dist/cli.js --config example/forgelint.config.js",
+    "compile": "rimraf dist && tsc -p tsconfig.json",
+    "test": "npm run compile && node --test \"dist/__tests__/*.test.js\"",
+    "example": "npm run compile && node dist/cli.js --config example/forgelint.config.js",
     "eslint": "eslint ./src --fix",
     "prettier": "prettier --write \"./src/**/*\"",
     "lint": "eslint ./src && prettier --check \"./src/**/*\"",
     "tidy": "npm run eslint && npm run prettier",
-    "docgen": "npm run tidy && rimraf dist && tsc && typedoc src/index.ts && node dist/@build/docgen && tsc",
-    "commit": "npm run docgen && node dist/@build/commit",
-    "prepublishOnly": "npm run lint && npm run build && node scripts/checkpack.js",
+    "generate": "node dist/@build/docs && node dist/docgen && tsc",
+    "docgen": "npm run tidy && npm run compile && npm run generate",
+    "commit": "npm run tidy && npm run compile && node dist/@build/commit",
+    "prepublishOnly": "npm run lint && npm run build",
     "postpublish": "tsc"
   },
   "keywords": [
@@ -61,13 +65,13 @@
     "dbd.js",
     "bdscript"
   ],
-  "license": "GPL-3.0-only",
+  "license": "LGPL-3.0-or-later",
   "type": "commonjs",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   },
   "peerDependencies": {
-    "@tryforge/forgescript": ">=1.4.0"
+    "@tryforge/forgescript": ">=2.0.0"
   },
   "peerDependenciesMeta": {
     "@tryforge/forgescript": {

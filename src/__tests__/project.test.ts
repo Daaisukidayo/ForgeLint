@@ -17,12 +17,12 @@ module.exports.default = new NativeFunction({
     execute() { return this.success() },
 })`
 
-/** A fake extension's event handler, like the ones of ForgeTimers. */
+/** A fake extension's event handler. */
 const EVENT = `class FakeEventHandler { constructor(data) { this.data = data } get name() { return this.data.name } register() {} }
 module.exports.default = new FakeEventHandler({ name: "fakeEvent" })`
 
-describe("a project", () => {
-    it("finds code files, skipping node_modules, dist, dot-folders, .d.ts, .fs & excluded ones", () => {
+describe("Project", () => {
+    it("discovers source files and respects built-in and configured exclusions", () => {
         const root = folder({
             "commands/a.js": "",
             "commands/b.ts": "",
@@ -43,7 +43,16 @@ describe("a project", () => {
         )
     })
 
-    it("puts problems on the file's lines & columns", () => {
+    it("discovers CommonJS and ES module sources and skips declaration files", () => {
+        const files = ["a.js", "b.cjs", "c.mjs", "d.ts", "e.cts", "f.mts"]
+        const root = folder(Object.fromEntries([...files, "a.d.ts", "b.d.cts", "c.d.mts"].map((name) => [name, ""])))
+        assert.deepEqual(
+            new Project({}, root).files().map((path) => relative(root, path)),
+            files
+        )
+    })
+
+    it("reports line and column numbers relative to the source file", () => {
         const root = folder({
             "commands/a.js": "module.exports = {\n    code: `\n        $sendMesage[hi]\n    `,\n}\n",
         })
@@ -55,44 +64,73 @@ describe("a project", () => {
         )
     })
 
-    it("tells how to escape a ] in the file: \\\\] in a JS string, \\] in String.raw", () => {
+    it("resolves relative project roots", () => {
+        const root = folder({ "a.js": "module.exports = { code: `$sendMesage[hi]` }\n" })
+
+        const [a] = new Project({}, relative(process.cwd(), root)).check()
+        assert.deepEqual(
+            a.problems.map((p) => p.rule),
+            [Rule.unknownFunction]
+        )
+    })
+
+    it("suggests escape sequences appropriate for plain and raw strings", () => {
         const root = folder({
             "commands/a.js": "module.exports = [{ code: `$title[[x](y)]` }, { code: String.raw`$title[[x](y)]` }]\n",
         })
 
         const [a] = new Project({}, root).check()
         assert.deepEqual(
-            a.problems.filter((p) => p.rule === Rule.unescapedBracket).map((p) => p.message.split(": ")[1]),
+            a.problems
+                .filter((p) => p.rule === Rule.unescapedBracket)
+                .map((p) => p.message.split(": ")[1].slice(0, -1)),
             ["\\\\]", "\\]"]
         )
     })
 
-    it("knows functions its files define", () => {
+    it("recognizes functions declared in source files", () => {
         const root = folder({
             "functions/give.ts":
                 "export default new ForgeFunction({ name: 'give', params: ['user', 'amount'], code: `$ping` })",
             "natives/double.ts":
                 "export default new NativeFunction({ name: '$double', unwrap: true, brackets: true, args: [Arg.requiredNumber('number')], execute() {} })",
             "natives/any.ts":
-                "export default new NativeFunction({ name: '$any', brackets: true, args: ARGS, execute() {} })",
-            "commands/a.js": "module.exports = { code: `$give[$authorID] $double[two] $double $any[1;2;3] $any` }",
+                "export default new NativeFunction({ name: '$any', aliases: ['$some'], brackets: true, args: ARGS, execute() {} })",
+            "commands/a.js":
+                "module.exports = { code: `$give[$authorID] $double[two] $double $any[1;2;3] $some[1] $any` }",
         })
 
         const report = new Project({}, root).check().find((r) => r.file === "commands/a.js")!
         assert.deepEqual(
-            report.problems.map((p) => p.message.split(":")[0]),
+            report.problems.map((p) => p.message.split(" (")[0]),
             [
-                "$give needs at least 2 arguments, got 1. Usage",
-                'Argument "number" of $double must be a number, not "two"',
-                "$double needs brackets",
-                "$any needs brackets",
+                "Function $give needs at least 2 arguments, got 1",
+                'Argument "number" of $double must be a number',
+                "Function $double requires brackets",
+                "Function $any requires brackets",
             ]
         )
-        assert.match(report.problems[2].message, /: \$double\[number\]$/)
-        assert.match(report.problems[3].message, /: \$any\[\.\.\.args\]$/)
+        assert.match(report.problems[2].message, /\(usage: \$double\[number\]\)$/)
+        assert.match(report.problems[3].message, /\(usage: \$any\[\.\.\.args\]\)$/)
     })
 
-    it("loads the extensions it depends on, & the config's functions", () => {
+    it("infers parameterless custom functions only in configured function directories", () => {
+        const root = folder({
+            "functions/hi.js": "module.exports = { name: 'hi', code: `$return[hi]` }",
+            "langs.js": "module.exports = [{ name: 'English', code: 'en' }]",
+            // The original source of a compiled custom function retains its function scope
+            "src/double.ts": "export default { name: 'double', code: `$return[$get[n]]` }",
+            "commands/a.js": "module.exports = { code: `$hi $English` }",
+        })
+
+        const reports = new Project({ functions: "functions" }, root).check()
+        assert.deepEqual(
+            reports.flatMap((r) => r.problems.map((p) => [r.file, p.rule])),
+            [["commands/a.js", Rule.unknownFunction]]
+        )
+    })
+
+    it("loads dependencies and configured custom functions", () => {
         const root = folder({
             "package.json": JSON.stringify({ dependencies: { "forge.fake": "1.0.0" } }),
             "node_modules/forge.fake/package.json": JSON.stringify({
@@ -108,13 +146,56 @@ describe("a project", () => {
         const [report] = project.check()
 
         assert.deepEqual(
-            report.problems.map((p) => p.message.split(":")[0]),
-            ["$fakeHello needs brackets", "$greet takes at most 1 argument, got 2. Usage"]
+            report.problems.map((p) => p.message.split(" (")[0]),
+            ["Function $fakeHello requires brackets", "Function $greet takes at most 1 argument, got 2"]
         )
         assert.deepEqual(project.notes, [])
     })
 
-    it("warns about an unread variable, unless an extension running code w/ the caller's ctx may read it", () => {
+    it("applies an open disable directive to the command event", () => {
+        const rules = (code: string) => {
+            const root = folder({ "a.js": `x = { type: "messageCreat", code: "${code}" }` })
+            return new Project({}, root).check()[0].problems.map((problem) => problem.rule)
+        }
+
+        assert.deepEqual(rules("$c[forgelint-disable]"), [])
+        assert.deepEqual(rules("$ping $c[forgelint-disable unknown-event]"), [])
+        for (const code of [
+            "$c[forgelint-disable glued-name]",
+            "$c[forgelint-disable] $ping $c[forgelint-enable]",
+            "$c[forgelint-disable-line]",
+        ])
+            assert.deepEqual(rules(code), [Rule.unknownEvent], code)
+    })
+
+    it("checks the event when the code cannot be resolved", () => {
+        const lines = [
+            "module.exports = [",
+            '    { name: "a", type: "messageCreat", code: `$title[${x}] $pnig` },',
+            '    { name: "b", type: "messageCreat", code: "$title[" + x },',
+            '    { name: "c", type: "messageCreate", code: "$title[" + x },',
+            '    { type: "validation", code: error.code },',
+            '    { type: "error", code: 404 },',
+            '    { type: "error", message: "no code" },',
+            "]",
+        ]
+        const root = folder({ "a.js": lines.join("\n") })
+
+        for (const brackets of [false, true]) {
+            const [report] = new Project({}, root).check(undefined, brackets)
+            assert.deepEqual(
+                report.problems.map((p) => [p.rule, p.line, p.column]),
+                [
+                    [Rule.unknownEvent, 2, 25],
+                    [Rule.unknownEvent, 3, 25],
+                ]
+            )
+            assert.equal(report.formatted, undefined)
+            assert.equal(report.codes, 0)
+        }
+    })
+
+    it("skips unused variable checks when an extension may access the calling context", () => {
         const rules = (helper: string) => {
             const root = folder({
                 "package.json": JSON.stringify({ dependencies: { "forge.fake": "1.0.0" } }),
@@ -123,7 +204,7 @@ describe("a project", () => {
                     peerDependencies: { "@tryforge/forgescript": "*" },
                 }),
                 "node_modules/forge.fake/dist/native/hello.js": NATIVE,
-                // like ForgeClass, whose natives run methods through a helper
+                // Check native functions that access the context through a helper
                 "node_modules/forge.fake/dist/run.js": helper,
                 "a.js": "module.exports = { code: `$let[a;1] $fakeHello[x]` }",
             })
@@ -132,9 +213,10 @@ describe("a project", () => {
 
         assert.deepEqual(rules("module.exports = (ctx) => ctx"), [Rule.unusedVariable])
         assert.deepEqual(rules("module.exports = (ctx) => ctx.clone()"), [])
+        assert.deepEqual(rules("module.exports = (ctx, name) => ctx.getKeyword(name)"), [])
     })
 
-    it("checks commands' events, ForgeScript's & its extensions', but not slash commands' type", () => {
+    it("validates built-in and extension events and skips slash command types", () => {
         const root = folder({
             "package.json": JSON.stringify({ dependencies: { "forge.fake": "1.0.0" } }),
             "node_modules/forge.fake/package.json": JSON.stringify({
@@ -155,43 +237,43 @@ describe("a project", () => {
         const [report] = new Project({ include: "commands" }, root).check()
         assert.deepEqual(
             report.problems.map((problem) => [problem.rule, problem.line, problem.column, problem.message]),
-            [[Rule.unknownEvent, 2, 14, "Unknown event messageCreat. Did you mean messageCreate?"]]
+            [[Rule.unknownEvent, 2, 14, "Unknown event with name messageCreat (did you mean messageCreate?)"]]
         )
     })
 
-    it("w/ brackets, escapes 1 ] at a time, as the file writes it", () => {
+    it("escapes one closing bracket per block on each pass", () => {
         const root = folder({
-            "a.js": "module.exports = [{ code: `$title[[a](b) [c](d)]` }, { code: String.raw`$title[[x](y)] ]` }]",
+            "a.js": "module.exports = [{ code: `$title[[a](b) [c](d)]` }, { code: String.raw`$title[[x](y)] ] $ping` }, { code: `$title[[a]$description[[b](c)] d]` }]",
         })
         const [report] = new Project({}, root).check(undefined, true)
 
-        // the ] after a closed $title, then the one after c did. The ones they left stray close it now
+        // Escaping one bracket exposes the next premature closing bracket
         assert.equal(
             report.formatted,
-            "module.exports = [{ code: `$title[[a\\\\](b) [c\\\\](d)]` }, { code: String.raw`$title[[x\\](y)] \\]` }]"
+            "module.exports = [{ code: `$title[[a\\\\](b) [c\\\\](d)]` }, { code: String.raw`$title[[x\\](y)] \\] $ping` }, { code: `$title[[a\\\\]$description[[b\\\\](c)] d]` }]"
         )
         assert.deepEqual(report.problems, [])
         assert.equal(new Project({}, root).check()[0].formatted, undefined)
     })
 
-    it("notes what it couldn't load & goes on", () => {
+    it("continues checking files after a module fails to load", () => {
         const root = folder({ "commands/a.js": "module.exports = { code: `$ping` }" })
         const project = new Project({ extensions: ["forge.nope"], natives: "missing" }, root)
 
         assert.deepEqual(project.check()[0].problems, [])
         assert.equal(project.notes.length, 2)
-        assert.match(project.notes[0], /forge\.nope isn't installed/)
-        assert.match(project.notes[1], /^Couldn't load missing/)
+        assert.match(project.notes[0], /forge\.nope is not installed/)
+        assert.match(project.notes[1], /^Failed to load missing/)
     })
 
-    it("formats files & writes them", () => {
+    it("writes formatted source files", () => {
         const root = folder({
             "a.js": "module.exports = { code: `\n    $AUTHORID   \n    $if[x==1;\n    $ping\n    ]\n` }\n",
         })
         const project = new Project({ indent: 2 }, root)
 
         assert.equal(Project.write(project.check()), 1)
-        // top-level lines 1 level under the `code:` line
+        // Top-level calls start one level below the property
         assert.equal(
             readFileSync(join(root, "a.js"), "utf8"),
             "module.exports = { code: `\n  $authorID\n  $if[x==1;\n    $ping\n  ]\n` }\n"
@@ -199,7 +281,7 @@ describe("a project", () => {
         assert.equal(project.check()[0].formatted, undefined)
     })
 
-    it("w/ alignToKey off, keeps each code's own indent", () => {
+    it("preserves the base indentation when alignToKey is disabled", () => {
         const root = folder({
             "a.js": "module.exports = { code: `\n      $ping\n      $if[x==1;\n      $ping\n      ]\n` }\n",
         })
@@ -209,11 +291,27 @@ describe("a project", () => {
             report.formatted,
             "module.exports = { code: `\n      $ping\n      $if[x==1;\n        $ping\n      ]\n` }\n"
         )
-        assert.throws(() => new Project({ alignToKey: "yes" as never }), /alignToKey must be true or false/)
+        assert.throws(() => new Project({ alignToKey: "yes" as never }), /Option alignToKey must be true or false/)
     })
 
-    it("refuses a bad config", () => {
-        assert.throws(() => new Project({ indent: 0 }), /indent must be/)
-        assert.throws(() => new Project({ rules: { nope: "off" } as never }), /nope is not a rule/)
+    it("reports invalid function directories without aborting the check", () => {
+        const root = folder({ "a.js": "module.exports = { code: `$ping` }" })
+        const project = new Project({ functions: [5 as never] }, root)
+
+        assert.deepEqual(project.check()[0].problems, [])
+        assert.equal(project.notes.length, 1)
+    })
+
+    it("rejects invalid configuration values", () => {
+        assert.throws(() => new Project({ indent: 0 }), /Option indent must be a positive integer or "tab"/)
+        assert.throws(() => new Project({ rules: { nope: "off" } as never }), {
+            message: "Unknown rule with name nope",
+        })
+    })
+
+    it("suggests the closest rule name in configuration files", () => {
+        assert.throws(() => new Project({ rules: { "unknwon-function": "off" } as never }), {
+            message: "Unknown rule with name unknwon-function (did you mean unknown-function?)",
+        })
     })
 })
